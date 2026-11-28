@@ -1,8 +1,6 @@
 # MycoHelper
 
-MycoHelper is a desktop application for tracking mushroom cultivation projects.
-
-The long-term goal is to help growers manage strains, cultures, grain spawn, substrate blocks, harvests, yields, and related notes and photos.
+MycoHelper will be a desktop application for tracking mycology cultivation projects.
 
 ## Technology
 

@@ -1,6 +1,5 @@
 import sqlite3
-
-conn = sqlite3.connect("myco.db")
+from database import initialize_database
 
 # nothing else
 
@@ -11,6 +10,9 @@ from PySide6.QtWidgets import (
     QLabel,
     QVBoxLayout
 )
+
+database_path = initialize_database()
+print(f"Database: {database_path}")
 
 app = QApplication([])
 
@@ -32,4 +34,3 @@ window.show()
 
 app.exec()
 
-conn.close()

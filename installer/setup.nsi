@@ -1,7 +1,7 @@
 Name "Mycology Helper"
 OutFile "MycoHelperSetup.exe"
 
-InstallDir "$LOCALAPPDATA\MycoHelper"
+InstallDir "$LOCALAPPDATA\Programs\MycoHelper"
 
 Page directory
 Page instfiles

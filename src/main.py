@@ -1,36 +1,22 @@
-import sqlite3
+import sys
+
+from PySide6.QtWidgets import QApplication
+
 from database import initialize_database
+from ui.main_window import MainWindow
 
-# nothing else
 
-from PySide6.QtWidgets import (
-    QApplication,
-    QWidget,
-    QPushButton,
-    QLabel,
-    QVBoxLayout
-)
+def main():
+    database_path = initialize_database()
+    print(f"Database: {database_path}")
 
-database_path = initialize_database()
-print(f"Database: {database_path}")
+    app = QApplication(sys.argv)
 
-app = QApplication([])
+    window = MainWindow()
+    window.show()
 
-window = QWidget()
-window.setWindowTitle("Myco Helper")
+    sys.exit(app.exec())
 
-layout = QVBoxLayout()
 
-layout.addWidget(QLabel("Hello World"))
-
-exit_button = QPushButton("Exit")
-exit_button.clicked.connect(app.quit)
-
-layout.addWidget(exit_button)
-
-window.setLayout(layout)
-
-window.show()
-
-app.exec()
-
+if __name__ == "__main__":
+    main()

@@ -1,40 +1,38 @@
 Name "Mycology Helper"
 OutFile "MycoHelperSetup.exe"
 
+; Install binaries separately from user data, which lives under
+; $LOCALAPPDATA\MycoHelper\data and must survive uninstall/reinstall.
 InstallDir "$LOCALAPPDATA\Programs\MycoHelper"
+RequestExecutionLevel user
+
+; Give the installer and uninstaller the same mushroom identity.
+Icon "..\assets\mycohelper.ico"
+UninstallIcon "..\assets\mycohelper.ico"
 
 Page directory
 Page instfiles
 
-Section
+Section "Install"
+    SetOutPath "$INSTDIR"
 
-SetOutPath "$INSTDIR"
+    ; Copy the contents of PyInstaller's one-folder build, not its
+    ; enclosing directory. MycoHelper.exe will sit directly in $INSTDIR.
+    File /r "..\dist\MycoHelper\*"
 
-File /r "..\dist\MycoHelper*"
+    WriteUninstaller "$INSTDIR\Uninstall.exe"
+    CreateShortcut "$DESKTOP\Myco Helper.lnk" "$INSTDIR\MycoHelper.exe"
 
-WriteUninstaller "$INSTDIR\Uninstall.exe"
-
-CreateShortcut "$DESKTOP\Myco Helper.lnk" "$INSTDIR\MycoHelper\MycoHelper.exe"
-
-WriteRegStr HKCU \
-"Software\Microsoft\Windows\CurrentVersion\Uninstall\MycoHelper" \
-"DisplayName" \
-"Myco Helper"
-
-WriteRegStr HKCU \
-"Software\Microsoft\Windows\CurrentVersion\Uninstall\MycoHelper" \
-"UninstallString" \
-"$INSTDIR\Uninstall.exe"
-
+    ; Register a per-user uninstall entry and its application icon.
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\MycoHelper" "DisplayName" "Myco Helper"
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\MycoHelper" "UninstallString" "$\"$INSTDIR\Uninstall.exe$\""
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\MycoHelper" "DisplayIcon" "$INSTDIR\MycoHelper.exe"
 SectionEnd
 
 Section "Uninstall"
+    DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\MycoHelper"
+    Delete "$DESKTOP\Myco Helper.lnk"
 
-DeleteRegKey HKCU \
-"Software\Microsoft\Windows\CurrentVersion\Uninstall\MycoHelper"
-
-Delete "$DESKTOP\Myco Helper.lnk"
-
-RMDir /r "$INSTDIR"
-
+    ; Only remove installed program files, never the separate user database.
+    RMDir /r "$INSTDIR"
 SectionEnd

@@ -14,11 +14,17 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QDialog
 
-from project_repository import create_project, get_projects
+from project_repository import (
+    create_project,
+    get_projects,
+    delete_project,
+)
 from ui.project_dialog import ProjectDialog
 
 
 class MainWindow(QMainWindow):
+    """Display cultivation projects and coordinate project actions."""
+
     def __init__(self):
         super().__init__()
 
@@ -29,7 +35,8 @@ class MainWindow(QMainWindow):
         self.create_layout()
         self.load_projects()
 
-    def create_menu(self):
+    def create_menu(self) -> None:
+        """Create the application menu and Exit action."""
         file_menu = self.menuBar().addMenu("&File")
 
         exit_action = QAction("Exit", self)
@@ -37,7 +44,8 @@ class MainWindow(QMainWindow):
 
         file_menu.addAction(exit_action)
 
-    def create_layout(self):
+    def create_layout(self) -> None:
+        """Build the project table and its action buttons."""
         central_widget = QWidget()
         self.setCentralWidget(central_widget)
 
@@ -55,17 +63,22 @@ class MainWindow(QMainWindow):
         self.project_table.setSelectionBehavior(
             QTableWidget.SelectionBehavior.SelectRows
         )
-
+        self.project_table.setSelectionMode(
+            QTableWidget.SelectionMode.SingleSelection
+        )
         self.project_table.setEditTriggers(
             QTableWidget.EditTrigger.NoEditTriggers
         )
-
+        self.project_table.itemSelectionChanged.connect(
+            self.update_delete_button
+        )
         main_layout.addWidget(self.project_table)
 
         button_layout = QHBoxLayout()
 
         self.new_button = QPushButton("New Project")
         self.delete_button = QPushButton("Delete Project")
+        self.delete_button.setEnabled(False)
 
         button_layout.addWidget(self.new_button)
         button_layout.addWidget(self.delete_button)
@@ -75,8 +88,13 @@ class MainWindow(QMainWindow):
 
         self.new_button.clicked.connect(self.new_project)
         self.delete_button.clicked.connect(self.delete_project)
+        # Connect after the button exists: selection changes update its state.
+        self.project_table.itemSelectionChanged.connect(
+            self.update_delete_button
+        )
 
-    def load_projects(self):
+    def load_projects(self) -> None:
+        """Refresh the table from SQLite, preserving project IDs as item data."""
         projects = get_projects()
 
         self.project_table.setRowCount(len(projects))
@@ -95,6 +113,7 @@ class MainWindow(QMainWindow):
                 item = QTableWidgetItem(value)
 
                 if column == 0:
+                    # Keep the database ID separate from the visible project name.
                     item.setData(
                         Qt.ItemDataRole.UserRole,
                         project_id
@@ -103,8 +122,10 @@ class MainWindow(QMainWindow):
                 self.project_table.setItem(row, column, item)
 
         self.project_table.resizeColumnsToContents()
+        self.update_delete_button()
 
-    def new_project(self):
+    def new_project(self) -> None:
+        """Collect project details and refresh the table after saving."""
         dialog = ProjectDialog(self)
 
         if dialog.exec() == QDialog.DialogCode.Accepted:
@@ -114,9 +135,66 @@ class MainWindow(QMainWindow):
 
             self.load_projects()
 
-    def delete_project(self):
-        QMessageBox.information(
+    def delete_project(self) -> None:
+        """
+        Delete the selected project after explicit confirmation.
+
+        The project ID is retrieved from the table item's user data,
+        rather than relying on its position in the displayed table.
+        """
+        selected_row = self.project_table.currentRow()
+
+        if selected_row < 0:
+            return
+
+        project_item = self.project_table.item(selected_row, 0)
+
+        if project_item is None:
+            return
+
+        project_id = project_item.data(Qt.ItemDataRole.UserRole)
+        project_name = project_item.text()
+
+        confirmation = QMessageBox.question(
             self,
             "Delete Project",
-            "Project deletion will be implemented in Milestone 4.3."
+            (
+                f'Permanently delete "{project_name}"?\n\n'
+                "All associated cultivation records will also be deleted.\n"
+                "This action cannot be undone."
+            ),
+            QMessageBox.StandardButton.Yes
+            | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
         )
+
+        if confirmation != QMessageBox.StandardButton.Yes:
+            return
+
+        try:
+            deleted = delete_project(project_id)
+
+        except Exception as error:
+            QMessageBox.critical(
+                self,
+                "Deletion Failed",
+                f"Could not delete the project:\n{error}",
+            )
+            return
+
+        if not deleted:
+            QMessageBox.warning(
+                self,
+                "Project Not Found",
+                "The selected project no longer exists.",
+            )
+
+        self.load_projects()
+        self.delete_button.setEnabled(False)
+
+    
+    def update_delete_button(self) -> None:
+        """Enable deletion only when a project is selected."""
+        selected = self.project_table.selectedItems()
+
+        self.delete_button.setEnabled(bool(selected))

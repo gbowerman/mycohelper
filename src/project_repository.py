@@ -67,3 +67,25 @@ def get_projects():
 
     finally:
         connection.close()
+
+def delete_project(project_id: int) -> bool:
+    """
+    Delete a project by its database ID.
+
+    Returns True if a project was deleted, or False if no
+    matching project exists.
+    """
+    connection = get_connection()
+
+    try:
+        cursor = connection.execute(
+            "DELETE FROM projects WHERE id = ?",
+            (project_id,)
+        )
+
+        connection.commit()
+
+        return cursor.rowcount > 0
+
+    finally:
+        connection.close()

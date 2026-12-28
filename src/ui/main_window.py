@@ -20,6 +20,7 @@ from project_repository import (
     delete_project,
 )
 from ui.project_dialog import ProjectDialog
+from ui.project_details import ProjectDetailsDialog
 
 
 class MainWindow(QMainWindow):
@@ -93,6 +94,11 @@ class MainWindow(QMainWindow):
             self.update_delete_button
         )
 
+        self.project_table.cellDoubleClicked.connect(
+            self.open_project_details
+        )
+        
+
     def load_projects(self) -> None:
         """Refresh the table from SQLite, preserving project IDs as item data."""
         projects = get_projects()
@@ -134,6 +140,28 @@ class MainWindow(QMainWindow):
             create_project(**data)
 
             self.load_projects()
+    
+    
+    def open_project_details(self, row: int, column: int) -> None:
+        """Open the details window for the selected project."""
+
+        project_item = self.project_table.item(row, 0)
+
+        if project_item is None:
+            return
+
+        # Retrieve the database ID stored in the table item's user data
+        project_id = project_item.data(Qt.ItemDataRole.UserRole)
+        project_name = project_item.text()
+
+        dialog = ProjectDetailsDialog(
+            project_id,
+            project_name,
+            self
+        )
+
+        dialog.exec()
+
 
     def delete_project(self) -> None:
         """

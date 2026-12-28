@@ -9,7 +9,13 @@ from PySide6.QtWidgets import (
     QLabel,
     QMessageBox,
 )
+
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction
+from PySide6.QtWidgets import QDialog
+
+from project_repository import create_project, get_projects
+from ui.project_dialog import ProjectDialog
 
 
 class MainWindow(QMainWindow):
@@ -21,7 +27,7 @@ class MainWindow(QMainWindow):
 
         self.create_menu()
         self.create_layout()
-        self.load_example_projects()
+        self.load_projects()
 
     def create_menu(self):
         file_menu = self.menuBar().addMenu("&File")
@@ -70,30 +76,43 @@ class MainWindow(QMainWindow):
         self.new_button.clicked.connect(self.new_project)
         self.delete_button.clicked.connect(self.delete_project)
 
-    def load_example_projects(self):
-        projects = [
-            ("Reishi Grow #1", "Ganoderma lucidum", "Red Reishi", "2026-12-15"),
-            ("Shiitake Log", "Lentinula edodes", "", "2026-12-20"),
-        ]
+    def load_projects(self):
+        projects = get_projects()
 
         self.project_table.setRowCount(len(projects))
 
         for row, project in enumerate(projects):
-            for column, value in enumerate(project):
-                self.project_table.setItem(
-                    row,
-                    column,
-                    QTableWidgetItem(value)
-                )
+            project_id, name, species, strain, start_date = project
+
+            values = (
+                name,
+                species,
+                strain or "",
+                start_date,
+            )
+
+            for column, value in enumerate(values):
+                item = QTableWidgetItem(value)
+
+                if column == 0:
+                    item.setData(
+                        Qt.ItemDataRole.UserRole,
+                        project_id
+                    )
+
+                self.project_table.setItem(row, column, item)
 
         self.project_table.resizeColumnsToContents()
 
     def new_project(self):
-        QMessageBox.information(
-            self,
-            "New Project",
-            "Project creation will be implemented in Milestone 4.2."
-        )
+        dialog = ProjectDialog(self)
+
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            data = dialog.get_data()
+
+            create_project(**data)
+
+            self.load_projects()
 
     def delete_project(self):
         QMessageBox.information(

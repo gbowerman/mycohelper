@@ -1,0 +1,87 @@
+from database import get_connection
+
+
+def get_events(project_id: int) -> list[tuple]:
+    """
+    Retrieve cultivation events for a project, newest first.
+
+    Returns:
+        (id, event_date, event_type, jar_number,
+         box_number, details, notes)
+    """
+    connection = get_connection()
+
+    try:
+        cursor = connection.execute(
+            """
+            SELECT
+                e.id,
+                e.event_date,
+                e.event_type,
+
+                COALESCE(
+                    bj.jar_number,
+                    sj.jar_number
+                ) AS jar_number,
+
+                COALESCE(
+                    sb.box_number,
+                    fb.box_number,
+                    hb.box_number
+                ) AS box_number,
+
+                CASE e.event_type
+                    WHEN 'fruiting_conditions'
+                        THEN printf('%.1f °C', fc.temperature)
+                    WHEN 'harvest'
+                        THEN printf('%.1f g fresh', h.fresh_weight)
+                    WHEN 'drying'
+                        THEN printf('%.1f g dry', d.dry_weight)
+                    ELSE ''
+                END AS details,
+
+                e.notes
+
+            FROM events e
+
+            LEFT JOIN break_and_shake bs
+                ON bs.event_id = e.id
+
+            LEFT JOIN jars bj
+                ON bj.id = bs.jar_id
+
+            LEFT JOIN spawn_to_bulk st
+                ON st.event_id = e.id
+
+            LEFT JOIN jars sj
+                ON sj.id = st.jar_id
+
+            LEFT JOIN boxes sb
+                ON sb.id = st.box_id
+
+            LEFT JOIN fruiting_conditions fc
+                ON fc.event_id = e.id
+
+            LEFT JOIN boxes fb
+                ON fb.id = fc.box_id
+
+            LEFT JOIN harvests h
+                ON h.event_id = e.id
+
+            LEFT JOIN boxes hb
+                ON hb.id = h.box_id
+
+            LEFT JOIN drying d
+                ON d.event_id = e.id
+
+            WHERE e.project_id = ?
+
+            ORDER BY e.event_date DESC, e.id DESC
+            """,
+            (project_id,),
+        )
+
+        return cursor.fetchall()
+
+    finally:
+        connection.close()

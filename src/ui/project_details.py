@@ -7,12 +7,17 @@ from PySide6.QtWidgets import (
     QPushButton,
     QTableWidgetItem,
     QTableWidget,
+    QTableWidgetItem,
+    QTabWidget,
     QDialogButtonBox,
     QInputDialog, 
-    QMessageBox
+    QMessageBox,
+    QWidget
 )
 
 from PySide6.QtCore import Qt
+
+from event_repository import get_events
 
 from cultivation_repository import (
     get_jars,
@@ -61,6 +66,42 @@ class ProjectDetailsDialog(QDialog):
         self.jars_table.resizeColumnsToContents()
         self.boxes_table.resizeColumnsToContents()
 
+    def load_events(self) -> None:
+        """Populate the event timeline from SQLite, newest first."""
+
+        events = get_events(self.project_id)
+
+        self.events_table.setRowCount(len(events))
+
+        for row, event in enumerate(events):
+            (
+                event_id,
+                event_date,
+                event_type,
+                jar_number,
+                box_number,
+                details,
+                notes,
+            ) = event
+
+            values = (
+                event_date,
+                event_type.replace("_", " ").title(),
+                str(jar_number) if jar_number is not None else "",
+                str(box_number) if box_number is not None else "",
+                details or "",
+                notes or "",
+            )
+
+            for column, value in enumerate(values):
+                self.events_table.setItem(
+                    row,
+                    column,
+                    QTableWidgetItem(value)
+                )
+
+        self.events_table.resizeColumnsToContents()
+
     def update_remove_buttons(self) -> None:
         """Enable removal buttons only when a row is selected."""
 
@@ -82,9 +123,37 @@ class ProjectDetailsDialog(QDialog):
         self.resize(650, 500)
 
         layout = QVBoxLayout(self)
+        self.tabs = QTabWidget()
+        layout.addWidget(self.tabs)
+
+        overview_tab = QWidget()
+        overview_layout = QVBoxLayout(overview_tab)
+
+        self.tabs.addTab(overview_tab, "Overview")
+
+        events_tab = QWidget()
+        events_layout = QVBoxLayout(events_tab)
+
+        self.events_table = QTableWidget(0, 6)
+
+        self.events_table.setHorizontalHeaderLabels(
+            ["Date", "Event", "Jar", "Box", "Details", "Notes"]
+        )
+
+        self.events_table.setEditTriggers(
+            QTableWidget.EditTrigger.NoEditTriggers
+        )
+
+        self.events_table.setSelectionBehavior(
+            QTableWidget.SelectionBehavior.SelectRows
+        )
+
+        events_layout.addWidget(self.events_table)
+
+        self.tabs.addTab(events_tab, "Events")
 
         heading = QLabel(f"Project: {project_name}")
-        layout.addWidget(heading)
+        overview_layout.addWidget(heading)
 
         # Jars and boxes are separate because they represent
         # different stages of the cultivation lifecycle.
@@ -116,7 +185,7 @@ class ProjectDetailsDialog(QDialog):
 
         self.remove_jar_button.clicked.connect(self.delete_jar)
 
-        layout.addWidget(jars_group)
+        overview_layout.addWidget(jars_group)
 
         boxes_group = QGroupBox("Fruiting Boxes")
         boxes_layout = QVBoxLayout(boxes_group)
@@ -157,7 +226,7 @@ class ProjectDetailsDialog(QDialog):
 
         self.remove_box_button.clicked.connect(self.delete_box)
 
-        layout.addWidget(boxes_group)
+        overview_layout.addWidget(boxes_group)
 
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Close
@@ -167,6 +236,7 @@ class ProjectDetailsDialog(QDialog):
 
         layout.addWidget(buttons)
         self.load_cultivation_units()
+        self.load_events()
 
     
     def create_jar(self) -> None:

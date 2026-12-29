@@ -12,11 +12,15 @@ from PySide6.QtWidgets import (
     QMessageBox
 )
 
+from PySide6.QtCore import Qt
+
 from cultivation_repository import (
     get_jars,
     get_boxes,
     add_jar,
-    add_box
+    add_box,
+    remove_jar,
+    remove_box
 )
 
 
@@ -32,21 +36,22 @@ class ProjectDetailsDialog(QDialog):
         self.jars_table.setRowCount(len(jars))
 
         for row, (jar_id, jar_number) in enumerate(jars):
-            self.jars_table.setItem(
-                row,
-                0,
-                QTableWidgetItem(str(jar_number))
-            )
+            item = QTableWidgetItem(str(jar_number))
+
+            # Keep the database ID separate from the displayed jar number.
+            item.setData(Qt.ItemDataRole.UserRole, jar_id)
+
+            self.jars_table.setItem(row, 0, item)
 
         self.boxes_table.setRowCount(len(boxes))
 
         for row, (box_id, box_number, description) in enumerate(boxes):
-            self.boxes_table.setItem(
-                row,
-                0,
-                QTableWidgetItem(str(box_number))
-            )
+            number_item = QTableWidgetItem(str(box_number))
 
+            # Store the internal box ID for reliable deletion.
+            number_item.setData(Qt.ItemDataRole.UserRole, box_id)
+
+            self.boxes_table.setItem(row, 0, number_item)
             self.boxes_table.setItem(
                 row,
                 1,
@@ -55,6 +60,17 @@ class ProjectDetailsDialog(QDialog):
 
         self.jars_table.resizeColumnsToContents()
         self.boxes_table.resizeColumnsToContents()
+
+    def update_remove_buttons(self) -> None:
+        """Enable removal buttons only when a row is selected."""
+
+        self.remove_jar_button.setEnabled(
+            bool(self.jars_table.selectedItems())
+        )
+
+        self.remove_box_button.setEnabled(
+            bool(self.boxes_table.selectedItems())
+        )
 
 
     def __init__(self, project_id: int, project_name: str, parent=None):
@@ -81,11 +97,24 @@ class ProjectDetailsDialog(QDialog):
         )
         self.jars_table.setHorizontalHeaderLabels(["Jar Number"])
 
+        self.jars_table.setSelectionBehavior(
+            QTableWidget.SelectionBehavior.SelectRows
+        )
+        self.jars_table.setSelectionMode(
+            QTableWidget.SelectionMode.SingleSelection
+        )
+
         jars_layout.addWidget(self.jars_table)
         self.add_jar_button = QPushButton("Add Jar")
         jars_layout.addWidget(self.add_jar_button)
 
         self.add_jar_button.clicked.connect(self.create_jar)
+        self.remove_jar_button = QPushButton("Remove Jar")
+        self.remove_jar_button.setEnabled(False)
+
+        jars_layout.addWidget(self.remove_jar_button)
+
+        self.remove_jar_button.clicked.connect(self.delete_jar)
 
         layout.addWidget(jars_group)
 
@@ -100,11 +129,33 @@ class ProjectDetailsDialog(QDialog):
             ["Box Number", "Description"]
         )
 
+        self.boxes_table.setSelectionBehavior(
+            QTableWidget.SelectionBehavior.SelectRows
+        )
+        self.boxes_table.setSelectionMode(
+            QTableWidget.SelectionMode.SingleSelection
+        )
+
         boxes_layout.addWidget(self.boxes_table)
         self.add_box_button = QPushButton("Add Box")
         boxes_layout.addWidget(self.add_box_button)
 
         self.add_box_button.clicked.connect(self.create_box)
+
+        self.remove_box_button = QPushButton("Remove Box")
+        self.remove_box_button.setEnabled(False)
+
+        boxes_layout.addWidget(self.remove_box_button)
+
+        self.jars_table.itemSelectionChanged.connect(
+            self.update_remove_buttons
+        )
+
+        self.boxes_table.itemSelectionChanged.connect(
+            self.update_remove_buttons
+        )
+
+        self.remove_box_button.clicked.connect(self.delete_box)
 
         layout.addWidget(boxes_group)
 
@@ -130,6 +181,54 @@ class ProjectDetailsDialog(QDialog):
                 f"Could not create the jar:\n{error}",
             )
             return
+
+        self.load_cultivation_units()
+
+    def delete_jar(self) -> None:
+        """Remove the selected jar after confirmation."""
+
+        row = self.jars_table.currentRow()
+
+        if row < 0:
+            return
+
+        item = self.jars_table.item(row, 0)
+
+        if item is None:
+            return
+
+        jar_id = item.data(Qt.ItemDataRole.UserRole)
+        jar_number = item.text()
+
+        confirmation = QMessageBox.question(
+            self,
+            "Remove Jar",
+            f"Remove Jar {jar_number} from this project?",
+            QMessageBox.StandardButton.Yes
+            | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+
+        if confirmation != QMessageBox.StandardButton.Yes:
+            return
+
+        try:
+            removed = remove_jar(jar_id)
+
+        except (ValueError, Exception) as error:
+            QMessageBox.warning(
+                self,
+                "Unable to Remove Jar",
+                str(error),
+            )
+            return
+
+        if not removed:
+            QMessageBox.information(
+                self,
+                "Jar Not Found",
+                "The selected jar no longer exists.",
+            )
 
         self.load_cultivation_units()
 
@@ -159,5 +258,53 @@ class ProjectDetailsDialog(QDialog):
                 f"Could not create the box:\n{error}",
             )
             return
+
+        self.load_cultivation_units()
+
+    def delete_box(self) -> None:
+        """Remove the selected box after confirmation."""
+
+        row = self.boxes_table.currentRow()
+
+        if row < 0:
+            return
+
+        item = self.boxes_table.item(row, 0)
+
+        if item is None:
+            return
+
+        box_id = item.data(Qt.ItemDataRole.UserRole)
+        box_number = item.text()
+
+        confirmation = QMessageBox.question(
+            self,
+            "Remove Box",
+            f"Remove Box {box_number} from this project?",
+            QMessageBox.StandardButton.Yes
+            | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+
+        if confirmation != QMessageBox.StandardButton.Yes:
+            return
+
+        try:
+            removed = remove_box(box_id)
+
+        except (ValueError, Exception) as error:
+            QMessageBox.warning(
+                self,
+                "Unable to Remove Box",
+                str(error),
+            )
+            return
+
+        if not removed:
+            QMessageBox.information(
+                self,
+                "Box Not Found",
+                "The selected box no longer exists.",
+            )
 
         self.load_cultivation_units()

@@ -85,3 +85,69 @@ def get_events(project_id: int) -> list[tuple]:
 
     finally:
         connection.close()
+
+
+def add_break_and_shake(
+    project_id: int,
+    jar_id: int,
+    event_date: str,
+    notes: str | None = None,
+) -> int:
+    """
+    Record a break-and-shake event for a jar.
+
+    Both database records are created in one transaction.
+    Returns the new event ID.
+    """
+    connection = get_connection()
+
+    try:
+        # Ensure the jar belongs to the specified project.
+        jar = connection.execute(
+            """
+            SELECT id
+            FROM jars
+            WHERE id = ? AND project_id = ?
+            """,
+            (jar_id, project_id),
+        ).fetchone()
+
+        if jar is None:
+            raise ValueError(
+                "The selected jar does not belong to this project."
+            )
+
+        cursor = connection.execute(
+            """
+            INSERT INTO events (
+                project_id,
+                event_type,
+                event_date,
+                notes
+            )
+            VALUES (?, 'break_and_shake', ?, ?)
+            """,
+            (project_id, event_date, notes),
+        )
+
+        event_id = cursor.lastrowid
+
+        connection.execute(
+            """
+            INSERT INTO break_and_shake (event_id, jar_id)
+            VALUES (?, ?)
+            """,
+            (event_id, jar_id),
+        )
+
+        connection.commit()
+
+        return event_id
+
+    except Exception:
+        # Prevent a partially created event if either insert fails.
+        connection.rollback()
+        raise
+
+    finally:
+        connection.close()

@@ -2,8 +2,10 @@ from PySide6.QtWidgets import (
     QDialog,
     QVBoxLayout,
     QHBoxLayout,
+    QDialog,
     QLabel,
     QGroupBox,
+    QMessageBox,
     QPushButton,
     QTableWidgetItem,
     QTableWidget,
@@ -17,7 +19,12 @@ from PySide6.QtWidgets import (
 
 from PySide6.QtCore import Qt
 
-from event_repository import get_events
+from ui.break_and_shake_dialog import BreakAndShakeDialog
+
+from event_repository import (
+    add_break_and_shake,
+    get_events
+)
 
 from cultivation_repository import (
     get_jars,
@@ -135,6 +142,9 @@ class ProjectDetailsDialog(QDialog):
         events_layout = QVBoxLayout(events_tab)
 
         self.events_table = QTableWidget(0, 6)
+        # Hide row numbers because they are display positions, not event IDs.
+        self.events_table.verticalHeader().setVisible(False)
+
 
         self.events_table.setHorizontalHeaderLabels(
             ["Date", "Event", "Jar", "Box", "Details", "Notes"]
@@ -149,6 +159,13 @@ class ProjectDetailsDialog(QDialog):
         )
 
         events_layout.addWidget(self.events_table)
+        self.add_break_and_shake_button = QPushButton("Add Break & Shake")
+
+        events_layout.addWidget(self.add_break_and_shake_button)
+
+        self.add_break_and_shake_button.clicked.connect(
+            self.create_break_and_shake
+        )
 
         self.tabs.addTab(events_tab, "Events")
 
@@ -161,6 +178,8 @@ class ProjectDetailsDialog(QDialog):
         jars_layout = QVBoxLayout(jars_group)
 
         self.jars_table = QTableWidget(0, 1)
+        self.jars_table.verticalHeader().setVisible(False)
+
         self.jars_table.setEditTriggers(
             QTableWidget.EditTrigger.NoEditTriggers
         )
@@ -191,6 +210,7 @@ class ProjectDetailsDialog(QDialog):
         boxes_layout = QVBoxLayout(boxes_group)
 
         self.boxes_table = QTableWidget(0, 2)
+        self.boxes_table.verticalHeader().setVisible(False)
         self.boxes_table.setEditTriggers(
             QTableWidget.EditTrigger.NoEditTriggers
         )
@@ -378,3 +398,32 @@ class ProjectDetailsDialog(QDialog):
             )
 
         self.load_cultivation_units()
+
+
+    def create_break_and_shake(self) -> None:
+        """Open the event dialog and save the event to SQLite."""
+
+        dialog = BreakAndShakeDialog(self.project_id, self)
+
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+
+        data = dialog.get_data()
+
+        try:
+            add_break_and_shake(
+                project_id=self.project_id,
+                jar_id=data["jar_id"],
+                event_date=data["event_date"],
+                notes=data["notes"],
+            )
+
+        except Exception as error:
+            QMessageBox.critical(
+                self,
+                "Unable to Save Event",
+                f"Could not record the break-and-shake event:\n{error}",
+            )
+            return
+
+        self.load_events()

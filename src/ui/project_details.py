@@ -8,9 +8,16 @@ from PySide6.QtWidgets import (
     QTableWidgetItem,
     QTableWidget,
     QDialogButtonBox,
+    QInputDialog, 
+    QMessageBox
 )
 
-from cultivation_repository import get_jars, get_boxes
+from cultivation_repository import (
+    get_jars,
+    get_boxes,
+    add_jar,
+    add_box
+)
 
 
 class ProjectDetailsDialog(QDialog):
@@ -75,6 +82,10 @@ class ProjectDetailsDialog(QDialog):
         self.jars_table.setHorizontalHeaderLabels(["Jar Number"])
 
         jars_layout.addWidget(self.jars_table)
+        self.add_jar_button = QPushButton("Add Jar")
+        jars_layout.addWidget(self.add_jar_button)
+
+        self.add_jar_button.clicked.connect(self.create_jar)
 
         layout.addWidget(jars_group)
 
@@ -90,6 +101,10 @@ class ProjectDetailsDialog(QDialog):
         )
 
         boxes_layout.addWidget(self.boxes_table)
+        self.add_box_button = QPushButton("Add Box")
+        boxes_layout.addWidget(self.add_box_button)
+
+        self.add_box_button.clicked.connect(self.create_box)
 
         layout.addWidget(boxes_group)
 
@@ -100,4 +115,49 @@ class ProjectDetailsDialog(QDialog):
         buttons.rejected.connect(self.reject)
 
         layout.addWidget(buttons)
+        self.load_cultivation_units()
+
+    
+    def create_jar(self) -> None:
+        """Create the next numbered jar for this project."""
+        try:
+            jar_number = add_jar(self.project_id)
+
+        except Exception as error:
+            QMessageBox.critical(
+                self,
+                "Unable to Add Jar",
+                f"Could not create the jar:\n{error}",
+            )
+            return
+
+        self.load_cultivation_units()
+
+
+    def create_box(self) -> None:
+        """Create a numbered fruiting box with an optional description."""
+
+        description, accepted = QInputDialog.getText(
+            self,
+            "Add Fruiting Box",
+            "Description (optional):",
+        )
+
+        if not accepted:
+            return
+
+        try:
+            box_number = add_box(
+                self.project_id,
+                description.strip() or None,
+            )
+
+        except Exception as error:
+            QMessageBox.critical(
+                self,
+                "Unable to Add Box",
+                f"Could not create the box:\n{error}",
+            )
+            return
+
         self.load_cultivation_units()

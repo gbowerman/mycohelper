@@ -27,6 +27,86 @@ def get_jars(project_id: int) -> list[tuple]:
         connection.close()
 
 
+def add_jar(project_id: int) -> int:
+    """
+    Add a numbered jar to a cultivation project.
+
+    The next jar number is one greater than the highest
+    existing number within the project.
+
+    Returns the new jar's number.
+    """
+    connection = get_connection()
+
+    try:
+        cursor = connection.execute(
+            """
+            SELECT COALESCE(MAX(jar_number), 0) + 1
+            FROM jars
+            WHERE project_id = ?
+            """,
+            (project_id,),
+        )
+
+        next_number = cursor.fetchone()[0]
+
+        connection.execute(
+            """
+            INSERT INTO jars (project_id, jar_number)
+            VALUES (?, ?)
+            """,
+            (project_id, next_number),
+        )
+
+        connection.commit()
+
+        return next_number
+
+    finally:
+        connection.close()
+
+
+def add_box(project_id: int, description: str | None = None) -> int:
+    """
+    Add a numbered fruiting box to a cultivation project.
+
+    Box numbers are unique within each project.
+    Returns the new box's number.
+    """
+    connection = get_connection()
+
+    try:
+        cursor = connection.execute(
+            """
+            SELECT COALESCE(MAX(box_number), 0) + 1
+            FROM boxes
+            WHERE project_id = ?
+            """,
+            (project_id,),
+        )
+
+        next_number = cursor.fetchone()[0]
+
+        connection.execute(
+            """
+            INSERT INTO boxes (
+                project_id,
+                box_number,
+                description
+            )
+            VALUES (?, ?, ?)
+            """,
+            (project_id, next_number, description),
+        )
+
+        connection.commit()
+
+        return next_number
+
+    finally:
+        connection.close()
+
+
 def get_boxes(project_id: int) -> list[tuple]:
     """
     Retrieve all fruiting boxes belonging to a project.

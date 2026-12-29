@@ -56,6 +56,8 @@ class MainWindow(QMainWindow):
         main_layout.addWidget(title)
 
         self.project_table = QTableWidget()
+        # Hide row numbers because they are display positions, not project IDs.
+        self.project_table.verticalHeader().setVisible(False)
         self.project_table.setColumnCount(4)
         self.project_table.setHorizontalHeaderLabels(
             ["Project", "Species", "Strain", "Started"]

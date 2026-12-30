@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QTableWidgetItem,
     QTableWidget,
     QTableWidgetItem,
@@ -18,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QPixmap
 
 from ui.break_and_shake_dialog import BreakAndShakeDialog
 from ui.spawn_to_bulk_dialog import SpawnToBulkDialog
@@ -45,7 +47,7 @@ from cultivation_repository import (
     remove_box
 )
 
-from photo_repository import delete_event_photos
+from photo_repository import delete_event_photos, get_photos, get_photos_directory
 
 
 class ProjectDetailsDialog(QDialog):
@@ -109,7 +111,6 @@ class ProjectDetailsDialog(QDialog):
                 str(jar_number) if jar_number is not None else "",
                 str(box_number) if box_number is not None else "",
                 details or "",
-                notes or "",
             )
 
             for column, value in enumerate(values):
@@ -155,13 +156,13 @@ class ProjectDetailsDialog(QDialog):
         events_tab = QWidget()
         events_layout = QVBoxLayout(events_tab)
 
-        self.events_table = QTableWidget(0, 6)
+        self.events_table = QTableWidget(0, 5)
         # Hide row numbers because they are display positions, not event IDs.
         self.events_table.verticalHeader().setVisible(False)
 
 
         self.events_table.setHorizontalHeaderLabels(
-            ["Date", "Event", "Jar", "Box", "Details", "Notes"]
+            ["Date", "Event", "Jar", "Box", "Details"]
         )
 
         self.events_table.setEditTriggers(
@@ -177,6 +178,34 @@ class ProjectDetailsDialog(QDialog):
         )
 
         events_layout.addWidget(self.events_table)
+
+       # Display the selected event's notes and photographs below the timeline.
+        details_group = QGroupBox("Selected Event")
+        details_layout = QVBoxLayout(details_group)
+
+        self.event_summary = QLabel("Select an event to view its details.")
+        details_layout.addWidget(self.event_summary)
+
+        self.event_notes = QLabel("")
+        self.event_notes.setWordWrap(True)
+        details_layout.addWidget(self.event_notes)
+
+        self.photo_scroll = QScrollArea()
+        self.photo_scroll.setWidgetResizable(True)
+        self.photo_scroll.setMinimumHeight(130)
+
+        self.photo_container = QWidget()
+        self.photo_layout = QHBoxLayout(self.photo_container)
+
+        self.photo_scroll.setWidget(self.photo_container)
+        details_layout.addWidget(self.photo_scroll)
+
+        events_layout.addWidget(details_group) 
+
+        self.events_table.itemSelectionChanged.connect(
+            self.update_event_details
+        )
+
         self.add_break_and_shake_button = QPushButton("Add Break & Shake")
 
         events_layout.addWidget(self.add_break_and_shake_button)
@@ -702,3 +731,82 @@ class ProjectDetailsDialog(QDialog):
         self.events_table.clearSelection()
         self.events_table.setCurrentCell(-1, -1)
         self.update_delete_event_button()
+
+
+    def update_event_details(self) -> None:
+        """Display the selected event's notes and photograph thumbnails."""
+
+        row = self.events_table.currentRow()
+
+        if row < 0:
+            self.event_summary.setText("Select an event to view its details.")
+            self.event_notes.clear()
+            self.clear_photo_thumbnails()
+            return
+
+        item = self.events_table.item(row, 0)
+
+        if item is None:
+            return
+
+        event_id = item.data(Qt.ItemDataRole.UserRole)
+
+        event_date = self.events_table.item(row, 0).text()
+        event_type = self.events_table.item(row, 1).text()
+
+        self.event_summary.setText(f"{event_type} - {event_date}")
+
+        # The event query already includes notes, so reuse those values.
+        events = get_events(self.project_id)
+
+        for event in events:
+            if event[0] == event_id:
+                notes = event[6] or "No notes recorded."
+                self.event_notes.setText(notes)
+                break
+
+        self.load_photo_thumbnails(event_id)
+
+    def clear_photo_thumbnails(self) -> None:
+        """Remove thumbnails belonging to the previously selected event."""
+
+        while self.photo_layout.count():
+            item = self.photo_layout.takeAt(0)
+
+            if item.widget():
+                item.widget().deleteLater()
+
+
+    def load_photo_thumbnails(self, event_id: int) -> None:
+        """Display scaled thumbnails for the selected event."""
+
+        self.clear_photo_thumbnails()
+
+        photos_dir = get_photos_directory()
+
+        for photo_id, file_path, caption in get_photos(event_id):
+            image_path = photos_dir / file_path
+
+            if not image_path.exists():
+                continue
+
+            pixmap = QPixmap(str(image_path))
+
+            if pixmap.isNull():
+                continue
+
+            thumbnail = QLabel()
+            thumbnail.setPixmap(
+                pixmap.scaled(
+                    120,
+                    120,
+                    Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation,
+                )
+            )
+
+            thumbnail.setToolTip(caption or image_path.name)
+
+            self.photo_layout.addWidget(thumbnail)
+
+        self.photo_layout.addStretch()

@@ -21,10 +21,14 @@ from PySide6.QtCore import Qt
 
 from ui.break_and_shake_dialog import BreakAndShakeDialog
 from ui.spawn_to_bulk_dialog import SpawnToBulkDialog
+from ui.fruiting_dialog import FruitingDialog
+from ui.harvest_dialog import HarvestDialog
 
 from event_repository import (
     add_break_and_shake,
     add_spawn_to_bulk,
+    add_fruiting_conditions,
+    add_harvest,
     get_events
 )
 
@@ -174,7 +178,21 @@ class ProjectDetailsDialog(QDialog):
         self.add_spawn_to_bulk_button.clicked.connect(
             self.create_spawn_to_bulk
         )
+        self.add_fruiting_button = QPushButton("Start Fruiting")
 
+        events_layout.addWidget(self.add_fruiting_button)
+
+        self.add_fruiting_button.clicked.connect(
+            self.create_fruiting_conditions
+        )
+
+        self.add_harvest_button = QPushButton("Record Harvest")
+
+        events_layout.addWidget(self.add_harvest_button)
+
+        self.add_harvest_button.clicked.connect(
+            self.create_harvest
+        )
 
         self.tabs.addTab(events_tab, "Events")
 
@@ -462,6 +480,66 @@ class ProjectDetailsDialog(QDialog):
                 self,
                 "Unable to Save Event",
                 f"Could not record the spawn-to-bulk event:\n{error}",
+            )
+            return
+
+        self.load_events()
+
+
+    def create_fruiting_conditions(self) -> None:
+        """Record the initial fruiting conditions for a box."""
+
+        dialog = FruitingDialog(self.project_id, self)
+
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+
+        data = dialog.get_data()
+
+        try:
+            add_fruiting_conditions(
+                project_id=self.project_id,
+                box_id=data["box_id"],
+                event_date=data["event_date"],
+                temperature=data["temperature"],
+                notes=data["notes"],
+            )
+
+        except Exception as error:
+            QMessageBox.critical(
+                self,
+                "Unable to Save Event",
+                f"Could not start fruiting conditions:\n{error}",
+            )
+            return
+
+        self.load_events()
+
+
+    def create_harvest(self) -> None:
+        """Record a harvest and refresh the event timeline."""
+
+        dialog = HarvestDialog(self.project_id, self)
+
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+
+        data = dialog.get_data()
+
+        try:
+            add_harvest(
+                project_id=self.project_id,
+                box_id=data["box_id"],
+                event_date=data["event_date"],
+                fresh_weight=data["fresh_weight"],
+                notes=data["notes"],
+            )
+
+        except Exception as error:
+            QMessageBox.critical(
+                self,
+                "Unable to Save Event",
+                f"Could not record the harvest:\n{error}",
             )
             return
 

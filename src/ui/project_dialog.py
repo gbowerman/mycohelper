@@ -25,9 +25,10 @@ class ProjectDialog(QDialog):
         self.species = QLineEdit()
         self.strain = QLineEdit()
         self.grain = QLineEdit()
+        self.grain.setText("Whole oats")
         
         self.substrate = QLineEdit()
-
+        self.substrate.setText("Coconut coir")
         self.project_type = QComboBox()
         self.project_type.addItem("Grain Spawn", "grain_spawn")
         self.project_type.addItem("Pre-inoculated", "pre_inoculated")

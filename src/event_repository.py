@@ -32,9 +32,18 @@ def get_events(project_id: int) -> list[tuple]:
 
                 CASE e.event_type
                     WHEN 'fruiting_conditions'
-                        THEN printf('%.1f °C', fc.temperature)
+                        THEN CASE
+                            WHEN fc.temperature IS NOT NULL
+                            THEN printf('%.1f °C', fc.temperature)
+                            ELSE ''
+                        END
+
                     WHEN 'harvest'
-                        THEN printf('%.1f g fresh', h.fresh_weight)
+                        THEN CASE
+                            WHEN h.fresh_weight IS NOT NULL
+                            THEN printf('%.1f g fresh', h.fresh_weight)
+                            ELSE ''
+                        END
                     WHEN 'drying'
                         THEN printf('%.1f g dry', d.dry_weight)
                     ELSE ''
@@ -224,6 +233,146 @@ def add_spawn_to_bulk(
 
     except Exception:
         # Avoid leaving an event without its jar-to-box association.
+        connection.rollback()
+        raise
+
+    finally:
+        connection.close()
+
+
+def add_fruiting_conditions(
+    project_id: int,
+    box_id: int,
+    event_date: str,
+    temperature: float | None = None,
+    notes: str | None = None,
+) -> int:
+    """
+    Record the initial fruiting conditions for a box.
+
+    A box may have only one initial fruiting event.
+    """
+    connection = get_connection()
+
+    try:
+        box = connection.execute(
+            """
+            SELECT id FROM boxes
+            WHERE id = ? AND project_id = ?
+            """,
+            (box_id, project_id),
+        ).fetchone()
+
+        if box is None:
+            raise ValueError(
+                "The selected box does not belong to this project."
+            )
+
+        existing = connection.execute(
+            """
+            SELECT event_id
+            FROM fruiting_conditions
+            WHERE box_id = ?
+            """,
+            (box_id,),
+        ).fetchone()
+
+        if existing:
+            raise ValueError(
+                "Fruiting conditions have already been started for this box."
+            )
+
+        cursor = connection.execute(
+            """
+            INSERT INTO events (
+                project_id, event_type, event_date, notes
+            )
+            VALUES (?, 'fruiting_conditions', ?, ?)
+            """,
+            (project_id, event_date, notes),
+        )
+
+        event_id = cursor.lastrowid
+
+        connection.execute(
+            """
+            INSERT INTO fruiting_conditions (
+                event_id, box_id, temperature
+            )
+            VALUES (?, ?, ?)
+            """,
+            (event_id, box_id, temperature),
+        )
+
+        connection.commit()
+        return event_id
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        connection.close()
+
+
+def add_harvest(
+    project_id: int,
+    box_id: int,
+    event_date: str,
+    fresh_weight: float | None = None,
+    notes: str | None = None,
+) -> int:
+    """
+    Record a harvest from a fruiting box.
+
+    Multiple harvests are permitted for the same box.
+    Fresh weight is optional and recorded in grams.
+    """
+    connection = get_connection()
+
+    try:
+        box = connection.execute(
+            """
+            SELECT id FROM boxes
+            WHERE id = ? AND project_id = ?
+            """,
+            (box_id, project_id),
+        ).fetchone()
+
+        if box is None:
+            raise ValueError(
+                "The selected box does not belong to this project."
+            )
+
+        if fresh_weight is not None and fresh_weight < 0:
+            raise ValueError("Fresh weight cannot be negative.")
+
+        cursor = connection.execute(
+            """
+            INSERT INTO events (
+                project_id, event_type, event_date, notes
+            )
+            VALUES (?, 'harvest', ?, ?)
+            """,
+            (project_id, event_date, notes),
+        )
+
+        event_id = cursor.lastrowid
+
+        connection.execute(
+            """
+            INSERT INTO harvests (
+                event_id, box_id, fresh_weight
+            )
+            VALUES (?, ?, ?)
+            """,
+            (event_id, box_id, fresh_weight),
+        )
+
+        connection.commit()
+        return event_id
+
+    except Exception:
         connection.rollback()
         raise
 

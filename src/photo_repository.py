@@ -94,3 +94,42 @@ def delete_event_photos(event_id: int) -> None:
 
     if event_dir.exists():
         shutil.rmtree(event_dir)
+
+
+def get_project_photos(project_id: int, limit: int = 6) -> list[tuple]:
+    """
+    Retrieve the most recent photographs associated with a project.
+
+    Returns:
+        (photo_id, file_path, caption, event_date, event_type)
+    """
+    connection = get_connection()
+
+    try:
+        cursor = connection.execute(
+            """
+            SELECT
+                p.id,
+                p.file_path,
+                p.caption,
+                e.event_date,
+                e.event_type
+
+            FROM photos p
+
+            JOIN events e
+                ON e.id = p.event_id
+
+            WHERE e.project_id = ?
+
+            ORDER BY e.event_date DESC, p.id DESC
+
+            LIMIT ?
+            """,
+            (project_id, limit),
+        )
+
+        return cursor.fetchall()
+
+    finally:
+        connection.close()

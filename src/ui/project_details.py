@@ -48,7 +48,12 @@ from cultivation_repository import (
     remove_box
 )
 
-from photo_repository import delete_event_photos, get_photos, get_photos_directory
+from photo_repository import (
+    get_photos,
+    get_photos_directory,
+    get_project_photos,
+    delete_event_photos,
+)
 
 
 class ProjectDetailsDialog(QDialog):
@@ -338,6 +343,22 @@ class ProjectDetailsDialog(QDialog):
 
         overview_layout.addWidget(boxes_group)
 
+        # Show recent cultivation photographs without opening individual events.
+        photos_group = QGroupBox("Recent Project Photographs")
+        photos_layout = QVBoxLayout(photos_group)
+
+        self.project_photo_scroll = QScrollArea()
+        self.project_photo_scroll.setWidgetResizable(True)
+        self.project_photo_scroll.setMinimumHeight(180)
+
+        self.project_photo_container = QWidget()
+        self.project_photo_layout = QHBoxLayout(self.project_photo_container)
+
+        self.project_photo_scroll.setWidget(self.project_photo_container)
+        photos_layout.addWidget(self.project_photo_scroll)
+
+        overview_layout.addWidget(photos_group)
+
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Close
         )
@@ -345,8 +366,10 @@ class ProjectDetailsDialog(QDialog):
         buttons.rejected.connect(self.reject)
 
         layout.addWidget(buttons)
+
         self.load_cultivation_units()
         self.load_events()
+        self.load_project_photos()
 
     
     def create_jar(self) -> None:
@@ -653,6 +676,7 @@ class ProjectDetailsDialog(QDialog):
 
         # Photos may have been added while the dialog was open.
         self.update_event_details()
+        self.load_project_photos()
 
 
     def update_delete_event_button(self) -> None:
@@ -844,3 +868,55 @@ class ProjectDetailsDialog(QDialog):
             return True
 
         return super().eventFilter(watched, event)
+
+
+    def load_project_photos(self) -> None:
+        """Display recent photographs associated with this project."""
+
+        # Remove previously displayed thumbnails.
+        while self.project_photo_layout.count():
+            item = self.project_photo_layout.takeAt(0)
+
+            if item.widget():
+                item.widget().deleteLater()
+
+        photos_dir = get_photos_directory()
+
+        for photo_id, file_path, caption, event_date, event_type in get_project_photos(
+            self.project_id
+        ):
+            image_path = photos_dir / file_path
+
+            if not image_path.exists():
+                continue
+
+            pixmap = QPixmap(str(image_path))
+
+            if pixmap.isNull():
+                continue
+
+            thumbnail = QLabel()
+
+            thumbnail.setPixmap(
+                pixmap.scaled(
+                    150,
+                    150,
+                    Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation,
+                )
+            )
+
+            thumbnail.setToolTip(
+                f"{event_type.replace('_', ' ').title()} - {event_date}"
+            )
+
+            # Reuse the existing event filter and full-size viewer.
+            thumbnail.image_path = image_path
+            thumbnail.caption = caption
+
+            thumbnail.setCursor(Qt.CursorShape.PointingHandCursor)
+            thumbnail.installEventFilter(self)
+
+            self.project_photo_layout.addWidget(thumbnail)
+
+        self.project_photo_layout.addStretch()

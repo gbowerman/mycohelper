@@ -8,6 +8,8 @@ from PySide6.QtWidgets import (
     QTableWidgetItem,
     QLabel,
     QMessageBox,
+    QLineEdit, 
+    QHeaderView
 )
 
 from PySide6.QtCore import Qt
@@ -55,6 +57,19 @@ class MainWindow(QMainWindow):
         title = QLabel("Cultivation Projects")
         main_layout.addWidget(title)
 
+        # Filter the displayed projects without modifying database records.
+        self.search_box = QLineEdit()
+        self.search_box.setPlaceholderText(
+            "Search projects by name, species, or strain..."
+        )
+        self.search_box.setClearButtonEnabled(True)
+
+        main_layout.addWidget(self.search_box)
+
+        self.search_box.textChanged.connect(
+            self.filter_projects
+        )
+
         self.project_table = QTableWidget()
         # Hide row numbers because they are display positions, not project IDs.
         self.project_table.verticalHeader().setVisible(False)
@@ -75,6 +90,8 @@ class MainWindow(QMainWindow):
         self.project_table.itemSelectionChanged.connect(
             self.update_delete_button
         )
+
+        self.project_table.setSortingEnabled(True)
         main_layout.addWidget(self.project_table)
 
         button_layout = QHBoxLayout()
@@ -103,6 +120,9 @@ class MainWindow(QMainWindow):
 
     def load_projects(self) -> None:
         """Refresh the table from SQLite, preserving project IDs as item data."""
+
+        self.project_table.setSortingEnabled(False)
+        
         projects = get_projects()
 
         self.project_table.setRowCount(len(projects))
@@ -129,7 +149,10 @@ class MainWindow(QMainWindow):
 
                 self.project_table.setItem(row, column, item)
 
+        self.project_table.setSortingEnabled(True)
         self.project_table.resizeColumnsToContents()
+
+        self.filter_projects(self.search_box.text())
         self.update_delete_button()
 
     def new_project(self) -> None:
@@ -228,3 +251,29 @@ class MainWindow(QMainWindow):
         selected = self.project_table.selectedItems()
 
         self.delete_button.setEnabled(bool(selected))
+
+
+    def filter_projects(self, text: str) -> None:
+        """
+        Filter visible projects by name, species, or strain.
+
+        Matching is case-insensitive and does not change SQLite data.
+        """
+        search_text = text.strip().casefold()
+
+        for row in range(self.project_table.rowCount()):
+            searchable_values = []
+
+            # Search only the three descriptive columns.
+            for column in (0, 1, 2):
+                item = self.project_table.item(row, column)
+
+                if item is not None:
+                    searchable_values.append(item.text().casefold())
+
+            matches = any(
+                search_text in value
+                for value in searchable_values
+            )
+
+            self.project_table.setRowHidden(row, not matches)

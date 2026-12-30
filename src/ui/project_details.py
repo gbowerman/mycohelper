@@ -24,6 +24,7 @@ from ui.spawn_to_bulk_dialog import SpawnToBulkDialog
 from ui.fruiting_dialog import FruitingDialog
 from ui.harvest_dialog import HarvestDialog
 from ui.drying_dialog import DryingDialog
+from ui.event_details import EventDetailsDialog
 
 from event_repository import (
     add_break_and_shake,
@@ -109,11 +110,13 @@ class ProjectDetailsDialog(QDialog):
             )
 
             for column, value in enumerate(values):
-                self.events_table.setItem(
-                    row,
-                    column,
-                    QTableWidgetItem(value)
-                )
+                item = QTableWidgetItem(value)
+
+                if column == 0:
+                    # Preserve the database ID independently of the displayed date.
+                    item.setData(Qt.ItemDataRole.UserRole, event_id)
+
+                self.events_table.setItem(row, column, item)
 
         self.events_table.resizeColumnsToContents()
 
@@ -164,6 +167,10 @@ class ProjectDetailsDialog(QDialog):
 
         self.events_table.setSelectionBehavior(
             QTableWidget.SelectionBehavior.SelectRows
+        )
+
+        self.events_table.cellDoubleClicked.connect(
+            self.open_event_details
         )
 
         events_layout.addWidget(self.events_table)
@@ -584,3 +591,16 @@ class ProjectDetailsDialog(QDialog):
             return
 
         self.load_events()
+
+
+    def open_event_details(self, row: int, column: int) -> None:
+        """Open the photographs dialog for the selected event."""
+        item = self.events_table.item(row, 0)
+
+        if item is None:
+            return
+
+        event_id = item.data(Qt.ItemDataRole.UserRole)
+
+        dialog = EventDetailsDialog(event_id, self)
+        dialog.exec()

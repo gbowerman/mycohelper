@@ -1,0 +1,84 @@
+import shutil
+import uuid
+from pathlib import Path
+
+from database import get_connection, get_data_directory
+
+
+def get_photos_directory() -> Path:
+    """Return the directory used to store event photographs."""
+    photos_dir = get_data_directory().parent / "photos"
+    photos_dir.mkdir(parents=True, exist_ok=True)
+    return photos_dir
+
+
+def add_photo(event_id: int, source_path: str) -> int:
+    """
+    Copy a photograph into MycoHelper's managed storage.
+
+    Returns the new photo database ID.
+    """
+    source = Path(source_path)
+
+    if not source.is_file():
+        raise FileNotFoundError(source_path)
+
+    connection = get_connection()
+
+    try:
+        event = connection.execute(
+            "SELECT id FROM events WHERE id = ?",
+            (event_id,),
+        ).fetchone()
+
+        if event is None:
+            raise ValueError("The selected event no longer exists.")
+
+        event_dir = get_photos_directory() / str(event_id)
+        event_dir.mkdir(parents=True, exist_ok=True)
+
+        # UUID filenames avoid collisions when different source
+        # photographs happen to have the same filename.
+        destination = event_dir / f"{uuid.uuid4().hex}{source.suffix.lower()}"
+
+        shutil.copy2(source, destination)
+
+        relative_path = destination.relative_to(get_photos_directory())
+
+        cursor = connection.execute(
+            """
+            INSERT INTO photos (event_id, file_path)
+            VALUES (?, ?)
+            """,
+            (event_id, str(relative_path)),
+        )
+
+        connection.commit()
+
+        return cursor.lastrowid
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        connection.close()
+
+
+def get_photos(event_id: int) -> list[tuple]:
+    """Return the photographs associated with an event."""
+    connection = get_connection()
+
+    try:
+        return connection.execute(
+            """
+            SELECT id, file_path, caption
+            FROM photos
+            WHERE event_id = ?
+            ORDER BY id
+            """,
+            (event_id,),
+        ).fetchall()
+
+    finally:
+        connection.close()

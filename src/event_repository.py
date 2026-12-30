@@ -151,3 +151,81 @@ def add_break_and_shake(
 
     finally:
         connection.close()
+
+
+def add_spawn_to_bulk(
+    project_id: int,
+    jar_id: int,
+    box_id: int,
+    event_date: str,
+    notes: str | None = None,
+) -> int:
+    """
+    Record a transfer from a grain jar to a fruiting box.
+
+    Multiple jars may contribute to the same box.
+    Both event records are created in one transaction.
+    """
+    connection = get_connection()
+
+    try:
+        # Validate both units belong to the specified project.
+        jar = connection.execute(
+            """
+            SELECT id FROM jars
+            WHERE id = ? AND project_id = ?
+            """,
+            (jar_id, project_id),
+        ).fetchone()
+
+        box = connection.execute(
+            """
+            SELECT id FROM boxes
+            WHERE id = ? AND project_id = ?
+            """,
+            (box_id, project_id),
+        ).fetchone()
+
+        if jar is None or box is None:
+            raise ValueError(
+                "The selected jar or box does not belong to this project."
+            )
+
+        cursor = connection.execute(
+            """
+            INSERT INTO events (
+                project_id,
+                event_type,
+                event_date,
+                notes
+            )
+            VALUES (?, 'spawn_to_bulk', ?, ?)
+            """,
+            (project_id, event_date, notes),
+        )
+
+        event_id = cursor.lastrowid
+
+        connection.execute(
+            """
+            INSERT INTO spawn_to_bulk (
+                event_id,
+                jar_id,
+                box_id
+            )
+            VALUES (?, ?, ?)
+            """,
+            (event_id, jar_id, box_id),
+        )
+
+        connection.commit()
+
+        return event_id
+
+    except Exception:
+        # Avoid leaving an event without its jar-to-box association.
+        connection.rollback()
+        raise
+
+    finally:
+        connection.close()

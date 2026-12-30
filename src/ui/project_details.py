@@ -20,9 +20,11 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt
 
 from ui.break_and_shake_dialog import BreakAndShakeDialog
+from ui.spawn_to_bulk_dialog import SpawnToBulkDialog
 
 from event_repository import (
     add_break_and_shake,
+    add_spawn_to_bulk,
     get_events
 )
 
@@ -166,6 +168,13 @@ class ProjectDetailsDialog(QDialog):
         self.add_break_and_shake_button.clicked.connect(
             self.create_break_and_shake
         )
+        self.add_spawn_to_bulk_button = QPushButton("Add Spawn to Bulk")
+        events_layout.addWidget(self.add_spawn_to_bulk_button)
+
+        self.add_spawn_to_bulk_button.clicked.connect(
+            self.create_spawn_to_bulk
+        )
+
 
         self.tabs.addTab(events_tab, "Events")
 
@@ -423,6 +432,36 @@ class ProjectDetailsDialog(QDialog):
                 self,
                 "Unable to Save Event",
                 f"Could not record the break-and-shake event:\n{error}",
+            )
+            return
+
+        self.load_events()
+
+
+    def create_spawn_to_bulk(self) -> None:
+        """Open the transfer dialog and save its event to SQLite."""
+
+        dialog = SpawnToBulkDialog(self.project_id, self)
+
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+
+        data = dialog.get_data()
+
+        try:
+            add_spawn_to_bulk(
+                project_id=self.project_id,
+                jar_id=data["jar_id"],
+                box_id=data["box_id"],
+                event_date=data["event_date"],
+                notes=data["notes"],
+            )
+
+        except Exception as error:
+            QMessageBox.critical(
+                self,
+                "Unable to Save Event",
+                f"Could not record the spawn-to-bulk event:\n{error}",
             )
             return
 

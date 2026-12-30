@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
     QWidget
 )
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QEvent
 from PySide6.QtGui import QPixmap
 
 from ui.break_and_shake_dialog import BreakAndShakeDialog
@@ -27,6 +27,7 @@ from ui.fruiting_dialog import FruitingDialog
 from ui.harvest_dialog import HarvestDialog
 from ui.drying_dialog import DryingDialog
 from ui.event_details import EventDetailsDialog
+from ui.photo_viewer import PhotoViewerDialog
 
 from event_repository import (
     add_break_and_shake,
@@ -796,6 +797,7 @@ class ProjectDetailsDialog(QDialog):
                 continue
 
             thumbnail = QLabel()
+
             thumbnail.setPixmap(
                 pixmap.scaled(
                     120,
@@ -807,6 +809,35 @@ class ProjectDetailsDialog(QDialog):
 
             thumbnail.setToolTip(caption or image_path.name)
 
+            # Associate the full-resolution image with this thumbnail.
+            thumbnail.image_path = image_path
+            thumbnail.caption = caption
+
+            thumbnail.setCursor(
+                Qt.CursorShape.PointingHandCursor
+            )
+
+            thumbnail.installEventFilter(self)
+
             self.photo_layout.addWidget(thumbnail)
 
         self.photo_layout.addStretch()
+
+    def eventFilter(self, watched, event) -> bool:
+        """Open the photograph viewer when a thumbnail is clicked."""
+
+        if (
+            event.type() == QEvent.Type.MouseButtonRelease
+            and hasattr(watched, "image_path")
+        ):
+            viewer = PhotoViewerDialog(
+                watched.image_path,
+                watched.caption,
+                self,
+            )
+
+            viewer.exec()
+
+            return True
+
+        return super().eventFilter(watched, event)

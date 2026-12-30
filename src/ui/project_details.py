@@ -651,6 +651,9 @@ class ProjectDetailsDialog(QDialog):
         dialog = EventDetailsDialog(event_id, self)
         dialog.exec()
 
+        # Photos may have been added while the dialog was open.
+        self.update_event_details()
+
 
     def update_delete_event_button(self) -> None:
         """Enable deletion only when an event is selected."""

@@ -82,3 +82,15 @@ def get_photos(event_id: int) -> list[tuple]:
 
     finally:
         connection.close()
+
+
+def delete_event_photos(event_id: int) -> None:
+    """
+    Remove the managed photograph directory for a deleted event.
+
+    Call only after the database deletion has committed.
+    """
+    event_dir = get_photos_directory() / str(event_id)
+
+    if event_dir.exists():
+        shutil.rmtree(event_dir)

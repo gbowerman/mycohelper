@@ -507,3 +507,75 @@ def add_drying(
 
     finally:
         connection.close()
+
+
+def delete_event(event_id: int) -> bool:
+    """
+    Delete a cultivation event and its dependent database records.
+
+    Drying events release their harvests before deletion.
+    Harvests already assigned to drying sessions cannot be deleted.
+
+    Returns True if the event was deleted.
+    """
+    connection = get_connection()
+
+    try:
+        event = connection.execute(
+            """
+            SELECT event_type
+            FROM events
+            WHERE id = ?
+            """,
+            (event_id,),
+        ).fetchone()
+
+        if event is None:
+            return False
+
+        event_type = event[0]
+
+        if event_type == "harvest":
+            drying = connection.execute(
+                """
+                SELECT drying_id
+                FROM harvests
+                WHERE event_id = ?
+                """,
+                (event_id,),
+            ).fetchone()
+
+            if drying and drying[0] is not None:
+                raise ValueError(
+                    "This harvest belongs to a drying session. "
+                    "Delete the drying event first."
+                )
+
+        if event_type == "drying":
+            # Release harvests before removing their drying session.
+            connection.execute(
+                """
+                UPDATE harvests
+                SET drying_id = NULL
+                WHERE drying_id = ?
+                """,
+                (event_id,),
+            )
+
+        # The schema's ON DELETE CASCADE removes event-specific
+        # records and photo metadata when the common event is deleted.
+        cursor = connection.execute(
+            "DELETE FROM events WHERE id = ?",
+            (event_id,),
+        )
+
+        connection.commit()
+
+        return cursor.rowcount > 0
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        connection.close()

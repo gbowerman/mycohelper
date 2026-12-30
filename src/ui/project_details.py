@@ -32,6 +32,7 @@ from event_repository import (
     add_fruiting_conditions,
     add_harvest,
     add_drying,
+    delete_event,
     get_events
 )
 
@@ -43,6 +44,8 @@ from cultivation_repository import (
     remove_jar,
     remove_box
 )
+
+from photo_repository import delete_event_photos
 
 
 class ProjectDetailsDialog(QDialog):
@@ -209,6 +212,19 @@ class ProjectDetailsDialog(QDialog):
 
         self.add_drying_button.clicked.connect(
             self.create_drying
+        )
+
+        self.delete_event_button = QPushButton("Delete Event")
+        self.delete_event_button.setEnabled(False)
+
+        events_layout.addWidget(self.delete_event_button)
+
+        self.delete_event_button.clicked.connect(
+            self.delete_selected_event
+        )
+
+        self.events_table.itemSelectionChanged.connect(
+            self.update_delete_event_button
         )
 
         self.tabs.addTab(events_tab, "Events")
@@ -604,3 +620,85 @@ class ProjectDetailsDialog(QDialog):
 
         dialog = EventDetailsDialog(event_id, self)
         dialog.exec()
+
+
+    def update_delete_event_button(self) -> None:
+        """Enable deletion only when an event is selected."""
+        self.delete_event_button.setEnabled(
+            bool(self.events_table.selectedItems())
+        )
+
+
+    def delete_selected_event(self) -> None:
+        """Delete the selected event after confirmation."""
+
+        row = self.events_table.currentRow()
+
+        if row < 0:
+            return
+
+        item = self.events_table.item(row, 0)
+
+        if item is None:
+            return
+
+        event_id = item.data(Qt.ItemDataRole.UserRole)
+
+        event_date = item.text()
+        event_type = self.events_table.item(row, 1).text()
+
+        confirmation = QMessageBox.question(
+            self,
+            "Delete Event",
+            (
+                f"Delete this {event_type} event from {event_date}?\n\n"
+                "Associated photographs will also be deleted.\n"
+                "This action cannot be undone."
+            ),
+            QMessageBox.StandardButton.Yes
+            | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+
+        if confirmation != QMessageBox.StandardButton.Yes:
+            return
+
+        try:
+            deleted = delete_event(event_id)
+
+        except Exception as error:
+            QMessageBox.warning(
+                self,
+                "Unable to Delete Event",
+                str(error),
+            )
+            return
+
+        if not deleted:
+            QMessageBox.information(
+                self,
+                "Event Not Found",
+                "The selected event no longer exists.",
+            )
+            self.load_events()
+            return
+
+        try:
+            delete_event_photos(event_id)
+
+        except Exception as error:
+            QMessageBox.warning(
+                self,
+                "Photograph Cleanup Failed",
+                (
+                    "The event was deleted from the database, but "
+                    f"its photograph files could not be removed:\n{error}"
+                ),
+            )
+
+        self.load_events()
+
+        # Clear the previous selection after refreshing the event list.
+        self.events_table.clearSelection()
+        self.events_table.setCurrentCell(-1, -1)
+        self.update_delete_event_button()

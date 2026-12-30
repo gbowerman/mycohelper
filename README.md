@@ -1,6 +1,6 @@
 # MycoHelper
 
-MycoHelper will be a desktop application for tracking mycology cultivation projects.
+MycoHelper is a desktop application for tracking mycology cultivation projects.
 
 ## Technology
 

@@ -378,3 +378,132 @@ def add_harvest(
 
     finally:
         connection.close()
+
+
+def get_undried_harvests(project_id: int) -> list[tuple]:
+    """
+    Retrieve harvests that have not been assigned to a drying event.
+
+    Returns:
+        (event_id, event_date, box_number, fresh_weight)
+    """
+    connection = get_connection()
+
+    try:
+        cursor = connection.execute(
+            """
+            SELECT
+                h.event_id,
+                e.event_date,
+                b.box_number,
+                h.fresh_weight
+
+            FROM harvests h
+
+            JOIN events e
+                ON e.id = h.event_id
+
+            JOIN boxes b
+                ON b.id = h.box_id
+
+            WHERE e.project_id = ?
+              AND h.drying_id IS NULL
+
+            ORDER BY e.event_date DESC, e.id DESC
+            """,
+            (project_id,),
+        )
+
+        return cursor.fetchall()
+
+    finally:
+        connection.close()
+
+
+def add_drying(
+    project_id: int,
+    harvest_ids: list[int],
+    event_date: str,
+    dry_weight: float,
+    notes: str | None = None,
+) -> int:
+    """
+    Create a drying event and associate selected harvests with it.
+
+    All changes are committed together, preventing partially
+    recorded drying sessions.
+    """
+    if not harvest_ids:
+        raise ValueError("Select at least one harvest.")
+
+    if dry_weight < 0:
+        raise ValueError("Dry weight cannot be negative.")
+
+    connection = get_connection()
+
+    try:
+        # Confirm every selected harvest belongs to this project
+        # and has not already been assigned to another drying event.
+        placeholders = ",".join("?" for _ in harvest_ids)
+
+        cursor = connection.execute(
+            f"""
+            SELECT h.event_id
+            FROM harvests h
+            JOIN events e ON e.id = h.event_id
+            WHERE e.project_id = ?
+              AND h.drying_id IS NULL
+              AND h.event_id IN ({placeholders})
+            """,
+            [project_id, *harvest_ids],
+        )
+
+        valid_ids = {row[0] for row in cursor.fetchall()}
+
+        if valid_ids != set(harvest_ids):
+            raise ValueError(
+                "One or more harvests are invalid or already dried."
+            )
+
+        cursor = connection.execute(
+            """
+            INSERT INTO events (
+                project_id, event_type, event_date, notes
+            )
+            VALUES (?, 'drying', ?, ?)
+            """,
+            (project_id, event_date, notes),
+        )
+
+        drying_event_id = cursor.lastrowid
+
+        connection.execute(
+            """
+            INSERT INTO drying (event_id, dry_weight)
+            VALUES (?, ?)
+            """,
+            (drying_event_id, dry_weight),
+        )
+
+        connection.executemany(
+            """
+            UPDATE harvests
+            SET drying_id = ?
+            WHERE event_id = ?
+            """,
+            [
+                (drying_event_id, harvest_id)
+                for harvest_id in harvest_ids
+            ],
+        )
+
+        connection.commit()
+
+        return drying_event_id
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        connection.close()

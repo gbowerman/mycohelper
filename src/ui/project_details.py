@@ -23,12 +23,14 @@ from ui.break_and_shake_dialog import BreakAndShakeDialog
 from ui.spawn_to_bulk_dialog import SpawnToBulkDialog
 from ui.fruiting_dialog import FruitingDialog
 from ui.harvest_dialog import HarvestDialog
+from ui.drying_dialog import DryingDialog
 
 from event_repository import (
     add_break_and_shake,
     add_spawn_to_bulk,
     add_fruiting_conditions,
     add_harvest,
+    add_drying,
     get_events
 )
 
@@ -192,6 +194,14 @@ class ProjectDetailsDialog(QDialog):
 
         self.add_harvest_button.clicked.connect(
             self.create_harvest
+        )
+
+        self.add_drying_button = QPushButton("Record Drying")
+
+        events_layout.addWidget(self.add_drying_button)
+
+        self.add_drying_button.clicked.connect(
+            self.create_drying
         )
 
         self.tabs.addTab(events_tab, "Events")
@@ -540,6 +550,36 @@ class ProjectDetailsDialog(QDialog):
                 self,
                 "Unable to Save Event",
                 f"Could not record the harvest:\n{error}",
+            )
+            return
+
+        self.load_events()
+
+
+    def create_drying(self) -> None:
+        """Record a drying session involving one or more harvests."""
+
+        dialog = DryingDialog(self.project_id, self)
+
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+
+        data = dialog.get_data()
+
+        try:
+            add_drying(
+                project_id=self.project_id,
+                harvest_ids=data["harvest_ids"],
+                event_date=data["event_date"],
+                dry_weight=data["dry_weight"],
+                notes=data["notes"],
+            )
+
+        except Exception as error:
+            QMessageBox.critical(
+                self,
+                "Unable to Save Event",
+                f"Could not record the drying session:\n{error}",
             )
             return
 

@@ -352,15 +352,22 @@ def restore_backup(backup_path: Path) -> Path:
         if live_root.exists():
             live_root.rename(previous_root)
             old_moved = True
+        # Record that the original directory has been preserved.
+        if old_moved:
+            write_restore_journal(journal_state, "original_moved")
 
         try:
             staging_root.rename(live_root)
             new_installed = True
+            # The replacement now occupies the live data directory.
+            write_restore_journal(journal_state, "replacement_installed")
 
             # Verification happens before old data is removed.
             verify_restored_database(
                 live_root / "data" / "myco.db"
             )
+            # The installed database passed verification.
+            write_restore_journal(journal_state, "verified")
 
         except Exception as restore_error:
             # Keep the failed replacement for diagnosis rather than

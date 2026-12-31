@@ -3,7 +3,16 @@
 from pathlib import Path
 from database import get_database_path
 from backup import validate_database
+from recovery_photos import verify_recovery_photos
 from restore_journal import clear_restore_journal, read_restore_journal
+
+
+def validate_recovery_data(root: Path) -> None:
+    """Require valid SQLite data and decodable referenced photographs."""
+    summary = validate_database(root / "data" / "myco.db")
+    if not isinstance(summary, dict) or not isinstance(summary.get("photo_paths"), list):
+        raise ValueError("Database validation did not return photograph paths.")
+    verify_recovery_photos(root, summary["photo_paths"])
 
 
 def inspect_recovery(state: dict) -> tuple[bool, str]:
@@ -20,7 +29,7 @@ def inspect_recovery(state: dict) -> tuple[bool, str]:
     if not previous.is_dir():
         return False, "Original data directory is unavailable. No automatic action is safe."
     try:
-        validate_database(previous / "data" / "myco.db")
+        validate_recovery_data(previous)
     except Exception as error:
         return False, f"Original database failed validation: {error}"
 
@@ -28,7 +37,7 @@ def inspect_recovery(state: dict) -> tuple[bool, str]:
         return False, "Live data path is not a directory."
     if live.is_dir():
         try:
-            validate_database(live / "data" / "myco.db")
+            validate_recovery_data(live)
         except Exception as error:
             return False, f"Live data exists but is not validated: {error}. Manual inspection required."
         return True, "Both original and live databases validate. The live replacement will be preserved."
@@ -56,7 +65,7 @@ def recover_original_data(operation_id: str) -> Path:
         moved_replacement = True
     try:
         previous.rename(live)
-        validate_database(live / "data" / "myco.db")
+        validate_recovery_data(live)
     except Exception:
         # Preserve both directories if rollback cannot be completed.
         if live.exists() and not previous.exists():
@@ -85,7 +94,7 @@ def inspect_completed_restore(state: dict) -> tuple[bool, str]:
     if not live.is_dir():
         return False, "Live data directory is missing."
     try:
-        validate_database(live / "data" / "myco.db")
+        validate_recovery_data(live)
     except Exception as error:
         return False, f"Live database failed validation: {error}"
     return True, "The installed database validates. Existing files will be preserved."

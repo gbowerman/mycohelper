@@ -34,11 +34,15 @@ class RecoveryTests(unittest.TestCase):
         backup = types.ModuleType('backup')
         def validate(path):
             if not path.is_file():
-                raise ValueError('Database missing')
-            with closing(sqlite3.connect(f'file:{path}?mode=ro', uri=True)) as con:
-                if con.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
-                    raise ValueError('Integrity failure')
-                con.execute('SELECT COUNT(*) FROM projects').fetchone()
+                raise ValueError("Database missing")
+
+            with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as con:
+                if con.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                    raise ValueError("Integrity failure")
+
+                con.execute("SELECT COUNT(*) FROM projects").fetchone()
+
+            return {"photo_paths": []}
         backup.validate_database = validate
         journal = types.ModuleType('restore_journal')
         journal.read_restore_journal = lambda: json.loads(self.journal.read_text()) if self.journal.exists() else None

@@ -1,11 +1,11 @@
 import sqlite3
-import os
 import shutil
 import tempfile
 import zipfile
 
 from datetime import datetime
 from pathlib import Path, PurePosixPath
+from PySide6.QtGui import QImage
 
 from database import (
     get_database_path, 
@@ -116,138 +116,121 @@ def create_backup(destination: Path) -> None:
             raise
 
 
+MAX_BACKUP_FILES = 10000
+MAX_BACKUP_BYTES = 8 * 1024**3
+MAX_IMAGE_BYTES = 100 * 1024**2
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+REQUIRED_TABLES = {
+    "projects", "jars", "boxes", "events", "break_and_shake",
+    "spawn_to_bulk", "fruiting_conditions", "harvests", "drying", "photos",
+}
+
+
+def _checked_archive_entries(archive: zipfile.ZipFile) -> dict[str, zipfile.ZipInfo]:
+    """Validate ZIP entry names and sizes before extracting anything."""
+    entries = archive.infolist()
+    if len(entries) > MAX_BACKUP_FILES:
+        raise ValueError("Backup contains too many entries.")
+    if sum(entry.file_size for entry in entries) > MAX_BACKUP_BYTES:
+        raise ValueError("Backup exceeds the 8 GB uncompressed limit.")
+
+    checked = {}
+    for entry in entries:
+        # Do not normalize away unsafe names. Restore must use these exact paths.
+        name = entry.filename
+        path = PurePosixPath(name)
+        parts = path.parts
+        if (not name or "\\" in name or ":" in name or "\x00" in name
+                or name.startswith("/") or any(part in (".", "..", "") for part in name.rstrip("/").split("/"))):
+            raise ValueError(f"Unsafe archive entry: {name}")
+        if name in checked:
+            raise ValueError(f"Duplicate archive entry: {name}")
+        file_type = (entry.external_attr >> 16) & 0o170000
+        if file_type not in (0, 0o100000, 0o040000):
+            raise ValueError(f"Unsupported archive entry type: {name}")
+        if entry.is_dir():
+            if parts[0] != "photos":
+                raise ValueError(f"Unexpected archive directory: {name}")
+        elif name == "myco.db":
+            pass
+        elif (len(parts) == 3 and parts[0] == "photos"
+              and parts[1].isdecimal() and int(parts[1]) > 0
+              and Path(parts[2]).suffix.lower() in IMAGE_EXTENSIONS):
+            if entry.file_size > MAX_IMAGE_BYTES:
+                raise ValueError(f"Photograph exceeds 100 MB: {name}")
+        else:
+            raise ValueError(f"Unexpected archive file: {name}")
+        checked[name] = entry
+
+    if "myco.db" not in checked or checked["myco.db"].is_dir():
+        raise ValueError("Backup does not contain myco.db.")
+    return checked
+
+
+def validate_database(database_path: Path) -> dict:
+    """Check a SQLite snapshot for integrity, relationships and schema compatibility."""
+    database_path = Path(database_path)
+    if not database_path.is_file():
+        raise FileNotFoundError(f"Database not found: {database_path}")
+    connection = sqlite3.connect(database_path.as_uri() + "?mode=ro", uri=True)
+    try:
+        if connection.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+            raise ValueError("Database integrity check failed.")
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        if version != SCHEMA_VERSION:
+            raise ValueError(f"Incompatible schema version: {version} (expected {SCHEMA_VERSION}).")
+        tables = {row[0] for row in connection.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+        )}
+        missing = REQUIRED_TABLES - tables
+        if missing:
+            raise ValueError(f"Missing database tables: {', '.join(sorted(missing))}")
+        if connection.execute("PRAGMA foreign_key_check").fetchone() is not None:
+            raise ValueError("Database contains foreign-key violations.")
+        return {
+            "projects": connection.execute("SELECT COUNT(*) FROM projects").fetchone()[0],
+            "events": connection.execute("SELECT COUNT(*) FROM events").fetchone()[0],
+            "photos": connection.execute("SELECT COUNT(*) FROM photos").fetchone()[0],
+            "photo_paths": [row[0] for row in connection.execute("SELECT file_path FROM photos")],
+            "schema_version": version,
+        }
+    finally:
+        connection.close()
+
+
 def validate_backup(backup_path: Path) -> dict:
-    """
-    Validate a MycoHelper backup without modifying live data.
-
-    Checks the ZIP structure, database integrity, schema version,
-    and the presence of referenced photographs.
-
-    Returns summary information about the backup.
-    """
+    """Validate a backup archive and its referenced images without changing live data."""
     backup_path = Path(backup_path)
-
-    if not backup_path.is_file():
-        raise FileNotFoundError("Backup file not found.")
-
-    if not zipfile.is_zipfile(backup_path):
-        raise ValueError("The selected file is not a valid ZIP archive.")
+    if not backup_path.is_file() or not zipfile.is_zipfile(backup_path):
+        raise ValueError("The selected backup is not a valid ZIP file.")
 
     with tempfile.TemporaryDirectory() as temporary_directory:
-        temporary_path = Path(temporary_directory)
-        database_path = temporary_path / "myco.db"
-
         with zipfile.ZipFile(backup_path, "r") as archive:
-            members = archive.namelist()
-
-            if len(members) != len(set(members)):
-                raise ValueError("Backup contains duplicate file entries.")
-
-            if "myco.db" not in members:
-                raise ValueError(
-                    "The backup does not contain a MycoHelper database."
-                )
-
-            # Reject unexpected paths rather than extracting arbitrary
-            # archive contents onto the user's filesystem.
-            for member in members:
-                path = Path(member.replace("\\", "/"))
-
-                if (
-                    path.is_absolute()
-                    or ".." in path.parts
-                    or (
-                        path.parts
-                        and path.parts[0] not in ("myco.db", "photos")
-                    )
-                    or (
-                        path.parts
-                        and path.parts[0] == "myco.db"
-                        and len(path.parts) != 1
-                    )
-                ):
-                    raise ValueError(
-                        f"Unexpected backup entry: {member}"
-                    )
-
+            entries = _checked_archive_entries(archive)
             if archive.testzip() is not None:
-                raise ValueError("The backup contains a damaged file.")
+                raise ValueError("The backup contains a damaged ZIP entry.")
+            database_path = Path(temporary_directory) / "myco.db"
+            with archive.open("myco.db") as source, database_path.open("wb") as target:
+                shutil.copyfileobj(source, target)
+            summary = validate_database(database_path)
 
-            # Extract only the database for validation.
-            with archive.open("myco.db") as source:
-                with database_path.open("wb") as destination:
-                    import shutil
-                    shutil.copyfileobj(source, destination)
+            # SQLite stores photo paths relative to the managed photos directory.
+            for relative_name in summary["photo_paths"]:
+                if not isinstance(relative_name, str):
+                    raise ValueError("Invalid photograph path in database.")
+                name = "photos/" + relative_name.replace("\\", "/")
+                if name not in entries or entries[name].is_dir():
+                    raise ValueError(f"Missing photograph: {name}")
+                # Decode directly from bytes to avoid leaving a temporary
+                # image file open on Windows during directory cleanup.
+                with archive.open(name) as source:
+                    image_bytes = source.read(MAX_IMAGE_BYTES + 1)
+                if len(image_bytes) > MAX_IMAGE_BYTES:
+                    raise ValueError(f"Photograph exceeds 100 MB: {name}")
+                if QImage.fromData(image_bytes).isNull():
+                    raise ValueError(f"Unreadable photograph: {name}")
 
-            connection = sqlite3.connect(
-                f"file:{database_path.as_posix()}?mode=ro",
-                uri=True,
-            )
-
-            try:
-                integrity = connection.execute(
-                    "PRAGMA integrity_check"
-                ).fetchone()[0]
-
-                if integrity != "ok":
-                    raise ValueError(
-                        f"Database integrity check failed: {integrity}"
-                    )
-
-                version = connection.execute(
-                    "PRAGMA user_version"
-                ).fetchone()[0]
-
-                if version != SCHEMA_VERSION:
-                    raise ValueError(
-                        f"Incompatible schema version: {version}. "
-                        f"Expected version {SCHEMA_VERSION}."
-                    )
-
-                project_count = connection.execute(
-                    "SELECT COUNT(*) FROM projects"
-                ).fetchone()[0]
-
-                event_count = connection.execute(
-                    "SELECT COUNT(*) FROM events"
-                ).fetchone()[0]
-
-                photo_paths = connection.execute(
-                    "SELECT file_path FROM photos"
-                ).fetchall()
-
-                # Verify that every photograph referenced by SQLite
-                # is present in the backup.
-                archive_files = set(members)
-
-                for (photo_path,) in photo_paths:
-                    normalized = photo_path.replace("\\", "/")
-                    relative = Path(normalized)
-
-                    if (
-                        relative.is_absolute()
-                        or ".." in relative.parts
-                    ):
-                        raise ValueError(
-                            f"Invalid photograph path: {photo_path}"
-                        )
-
-                    expected = f"photos/{normalized}"
-
-                    if expected not in archive_files:
-                        raise ValueError(
-                            f"Missing photograph: {expected}"
-                        )
-
-            finally:
-                connection.close()
-
-    return {
-        "projects": project_count,
-        "events": event_count,
-        "photos": len(photo_paths),
-        "schema_version": version,
-    }
+    return {key: summary[key] for key in ("projects", "events", "photos", "schema_version")}
 
 
 def cleanup_automatic_backups(
@@ -322,44 +305,11 @@ def restore_backup(backup_path: Path) -> Path:
 
     try:
         with zipfile.ZipFile(backup_path, "r") as archive:
-            entries = archive.infolist()
-
-            # Apply conservative limits to uncompressed archive contents.
-            if len(entries) > 10000:
-                raise ValueError("Backup contains too many files.")
-
-            if sum(entry.file_size for entry in entries) > 8 * 1024**3:
-                raise ValueError("Backup exceeds the 8 GB restore limit.")
-
-            seen = set()
-
-            for entry in entries:
-                name = entry.filename.replace("\\", "/")
+            entries = _checked_archive_entries(archive)
+            for name, entry in entries.items():
                 path = PurePosixPath(name)
-
-                # Only restore the database and managed photographs.
-                if (
-                    path.is_absolute()
-                    or ".." in path.parts
-                    or ":" in name
-                    or not path.parts
-                    or path.parts[0] not in ("myco.db", "photos")
-                ):
-                    raise ValueError(f"Unsafe backup entry: {name}")
-
-                if name in seen:
-                    raise ValueError(f"Duplicate backup entry: {name}")
-
-                seen.add(name)
-
                 if entry.is_dir():
                     continue
-
-                # Reject symbolic links stored in ZIP archives.
-                file_type = (entry.external_attr >> 16) & 0o170000
-                if file_type == 0o120000:
-                    raise ValueError(f"Symbolic link not allowed: {name}")
-
                 if name == "myco.db":
                     destination = staging_root / "data" / "myco.db"
                 elif path.parts[0] == "photos" and len(path.parts) >= 3:
@@ -378,26 +328,8 @@ def restore_backup(backup_path: Path) -> Path:
         if not staged_database.is_file():
             raise ValueError("The staged database is missing.")
 
-        # Verify the staged database before switching directories.
-        connection = sqlite3.connect(
-            staged_database.as_uri() + "?mode=ro",
-            uri=True,
-        )
-
-        try:
-            result = connection.execute(
-                "PRAGMA integrity_check"
-            ).fetchone()[0]
-
-            version = connection.execute(
-                "PRAGMA user_version"
-            ).fetchone()[0]
-
-            if result != "ok" or version != SCHEMA_VERSION:
-                raise ValueError("Staged database validation failed.")
-
-        finally:
-            connection.close()
+        # Reuse the same database checks as archive validation.
+        validate_database(staged_database)
 
         # Move the entire old data directory aside.
         # No existing data is deleted during this operation.
@@ -444,47 +376,5 @@ def restore_backup(backup_path: Path) -> Path:
 
 
 def verify_restored_database(database_path: Path) -> None:
-    """
-    Verify the restored database is readable and compatible.
-
-    Raises an exception if integrity or schema validation fails.
-    """
-    connection = sqlite3.connect(
-        database_path.as_uri() + "?mode=ro",
-        uri=True,
-    )
-
-    try:
-        integrity = connection.execute(
-            "PRAGMA integrity_check"
-        ).fetchone()[0]
-
-        if integrity != "ok":
-            raise RuntimeError(
-                f"Restored database integrity check failed: {integrity}"
-            )
-
-        version = connection.execute(
-            "PRAGMA user_version"
-        ).fetchone()[0]
-
-        if version != SCHEMA_VERSION:
-            raise RuntimeError(
-                f"Incompatible restored schema version: {version}"
-            )
-
-        # Confirm the application's essential tables are readable.
-        connection.execute(
-            "SELECT COUNT(*) FROM projects"
-        ).fetchone()
-
-        connection.execute(
-            "SELECT COUNT(*) FROM events"
-        ).fetchone()
-
-        connection.execute(
-            "SELECT COUNT(*) FROM photos"
-        ).fetchone()
-
-    finally:
-        connection.close()
+    """Check the installed database using the shared validator."""
+    validate_database(database_path)

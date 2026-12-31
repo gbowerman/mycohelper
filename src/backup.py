@@ -18,12 +18,21 @@ from settings import get_backup_directory
 
 def require_backup_directory() -> Path:
     """
-    Return the configured backup directory if it is available.
+    Return the configured backup directory.
 
-    Do not silently fall back to another location because the user
-    may be relying on cloud synchronization for data protection.
+    Create the default directory when necessary, but do not
+    silently replace an unavailable custom location.
     """
+    from settings import (
+        get_backup_directory,
+        get_default_backup_directory,
+    )
+
     directory = get_backup_directory()
+    default_directory = get_default_backup_directory()
+
+    if directory == default_directory:
+        directory.mkdir(parents=True, exist_ok=True)
 
     if not directory.is_dir():
         raise FileNotFoundError(
@@ -241,6 +250,29 @@ def validate_backup(backup_path: Path) -> dict:
     }
 
 
+def cleanup_automatic_backups(
+    backup_directory: Path,
+    keep: int = 3,
+) -> None:
+    """
+    Retain the newest automatic backups.
+
+    Only files using MycoHelper's automatic-backup naming
+    convention are eligible for deletion.
+    """
+    if keep < 1:
+        raise ValueError("At least one automatic backup must be retained.")
+
+    backups = sorted(
+        backup_directory.glob("MycoHelper_AutoBackup_*.zip"),
+        key=lambda path: path.stat().st_mtime,
+        reverse=True,
+    )
+
+    for old_backup in backups[keep:]:
+        old_backup.unlink()
+
+
 def restore_backup(backup_path: Path) -> Path:
     """
     Restore a validated MycoHelper backup.
@@ -266,8 +298,10 @@ def restore_backup(backup_path: Path) -> Path:
     # Keep staging and recovery directories on the local filesystem.
     backup_directory = require_backup_directory()
 
+    # The AutoBackup prefix identifies files eligible for retention cleanup.
+    # Manually created backups must never be deleted automatically.
     safety_backup = (
-        backup_directory / f"MycoHelper_Backup_{timestamp}.zip"
+        backup_directory / f"MycoHelper_AutoBackup_{timestamp}.zip"
     )
 
     if previous_root.exists() or safety_backup.exists():
@@ -382,10 +416,75 @@ def restore_backup(backup_path: Path) -> Path:
                 old_moved = False
             raise
 
-        return previous_root if old_moved else safety_backup
+        # Verify the newly installed database before removing recovery data.
+        verify_restored_database(
+            live_root / "data" / "myco.db"
+        )
+
+        # Cleanup failures must not invalidate an otherwise successful restore.
+        try:
+            if old_moved and previous_root.exists():
+                shutil.rmtree(previous_root)
+
+            cleanup_automatic_backups(
+                backup_directory,
+                keep=3,
+            )
+
+        except OSError as error:
+            print(f"Restore succeeded, but cleanup was incomplete: {error}")
+
+        return safety_backup
 
     finally:
         # If staging was successfully installed, this path no longer exists.
         # Otherwise remove the unused staging directory.
         if not new_installed and staging_root.exists():
             shutil.rmtree(staging_root)
+
+
+def verify_restored_database(database_path: Path) -> None:
+    """
+    Verify the restored database is readable and compatible.
+
+    Raises an exception if integrity or schema validation fails.
+    """
+    connection = sqlite3.connect(
+        database_path.as_uri() + "?mode=ro",
+        uri=True,
+    )
+
+    try:
+        integrity = connection.execute(
+            "PRAGMA integrity_check"
+        ).fetchone()[0]
+
+        if integrity != "ok":
+            raise RuntimeError(
+                f"Restored database integrity check failed: {integrity}"
+            )
+
+        version = connection.execute(
+            "PRAGMA user_version"
+        ).fetchone()[0]
+
+        if version != SCHEMA_VERSION:
+            raise RuntimeError(
+                f"Incompatible restored schema version: {version}"
+            )
+
+        # Confirm the application's essential tables are readable.
+        connection.execute(
+            "SELECT COUNT(*) FROM projects"
+        ).fetchone()
+
+        connection.execute(
+            "SELECT COUNT(*) FROM events"
+        ).fetchone()
+
+        connection.execute(
+            "SELECT COUNT(*) FROM photos"
+        ).fetchone()
+
+    finally:
+        connection.close()

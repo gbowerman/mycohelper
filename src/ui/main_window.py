@@ -35,6 +35,7 @@ from backup import (
     restore_backup,
 )
 
+from settings import load_settings, save_settings
 from ui.project_dialog import ProjectDialog
 from ui.project_details import ProjectDetailsDialog
 from ui.settings_dialog import SettingsDialog
@@ -393,10 +394,36 @@ class MainWindow(QMainWindow):
         try:
             backup_directory = require_backup_directory()
 
-        except Exception as error:
-            QMessageBox.warning(
+        except FileNotFoundError:
+            QMessageBox.information(
                 self,
-                "Backup Location Unavailable",
+                "Choose Backup Location",
+                (
+                    "Your configured backup directory is unavailable.\n\n"
+                    "Please choose a new backup location."
+                ),
+            )
+
+            directory = QFileDialog.getExistingDirectory(
+                self,
+                "Choose MycoHelper Backup Directory",
+                str(Path.home()),
+            )
+
+            if not directory:
+                return
+
+            backup_directory = Path(directory)
+
+            # Remember the selected location for future backups.
+            settings = load_settings()
+            settings["backup_directory"] = str(backup_directory)
+            save_settings(settings)
+
+        except Exception as error:
+            QMessageBox.critical(
+                self,
+                "Backup Location Error",
                 str(error),
             )
             return
@@ -491,7 +518,7 @@ class MainWindow(QMainWindow):
             return
 
         try:
-            previous_directory = restore_backup(backup_path)
+            recovery_backup = restore_backup(backup_path)
 
         except Exception as error:
             QMessageBox.critical(
@@ -510,7 +537,7 @@ class MainWindow(QMainWindow):
             "Restore Complete",
             (
                 "The backup has been restored successfully.\n\n"
-                f"Previous data location:\n{previous_directory}\n\n"
+                f"Recovery backup:\n{recovery_backup}\n\n"
                 "MycoHelper will now close.\n"
                 "Restart it to load the restored data."
             ),

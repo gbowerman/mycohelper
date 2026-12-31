@@ -31,6 +31,7 @@ from project_repository import (
 from backup import (
     create_backup,
     validate_backup,
+    require_backup_directory,
     restore_backup,
 )
 
@@ -389,14 +390,27 @@ class MainWindow(QMainWindow):
     def backup_data(self) -> None:
         """Let the user choose a destination for a complete backup."""
 
-        timestamp = datetime.now().strftime("%Y-%m-%d_%H%M")
+        try:
+            backup_directory = require_backup_directory()
 
-        suggested_name = f"MycoHelper_Backup_{timestamp}.zip"
+        except Exception as error:
+            QMessageBox.warning(
+                self,
+                "Backup Location Unavailable",
+                str(error),
+            )
+            return
+
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+
+        suggested_name = (
+            backup_directory / f"MycoHelper_Backup_{timestamp}.zip"
+        )
 
         filename, _ = QFileDialog.getSaveFileName(
             self,
             "Backup MycoHelper",
-            suggested_name,
+            str(suggested_name),
             "ZIP Archives (*.zip)",
         )
 

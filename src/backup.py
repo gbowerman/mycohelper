@@ -13,6 +13,24 @@ from database import (
     SCHEMA_VERSION
 )
 from photo_repository import get_photos_directory
+from settings import get_backup_directory
+
+
+def require_backup_directory() -> Path:
+    """
+    Return the configured backup directory if it is available.
+
+    Do not silently fall back to another location because the user
+    may be relying on cloud synchronization for data protection.
+    """
+    directory = get_backup_directory()
+
+    if not directory.is_dir():
+        raise FileNotFoundError(
+            f"The configured backup directory is unavailable:\n{directory}"
+        )
+
+    return directory
 
 
 def create_backup(destination: Path) -> None:
@@ -240,14 +258,17 @@ def restore_backup(backup_path: Path) -> Path:
     live_root = get_database_path().parent.parent
     local_app_data = live_root.parent
 
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
 
     previous_root = local_app_data / f"MycoHelper-before-restore-{timestamp}"
 
-    safety_directory = local_app_data / "MycoHelperSafetyBackups"
-    safety_directory.mkdir(parents=True, exist_ok=True)
+    # Store the pre-restore backup in the user's configured location.
+    # Keep staging and recovery directories on the local filesystem.
+    backup_directory = require_backup_directory()
 
-    safety_backup = safety_directory / f"MycoHelper_Safety_{timestamp}.zip"
+    safety_backup = (
+        backup_directory / f"MycoHelper_Backup_{timestamp}.zip"
+    )
 
     if previous_root.exists() or safety_backup.exists():
         raise FileExistsError("A restore safety file already exists. Try again.")

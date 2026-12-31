@@ -14,6 +14,9 @@ from database import (
 )
 from photo_repository import get_photos_directory
 from settings import get_backup_directory
+from restore_journal import (
+    read_restore_journal, write_restore_journal, clear_restore_journal,
+)
 
 
 def require_backup_directory() -> Path:
@@ -267,7 +270,11 @@ def restore_backup(backup_path: Path) -> Path:
     """
     backup_path = Path(backup_path)
 
-    # Validate before touching existing application data.
+    # Do not overwrite evidence of an interrupted earlier restore.
+    if read_restore_journal() is not None:
+        raise RuntimeError(
+            "An unfinished restore journal exists. Resolve it before restoring again."
+        )
     validate_backup(backup_path)
 
     live_root = get_database_path().parent.parent
@@ -302,6 +309,14 @@ def restore_backup(backup_path: Path) -> Path:
 
     old_moved = False
     new_installed = False
+    journal_state = {
+        "operation_id": timestamp,
+        "live_root": str(live_root),
+        "previous_root": str(previous_root),
+        "staging_root": str(staging_root),
+        "recovery_zip": str(safety_backup),
+    }
+    journal_started = False
 
     try:
         with zipfile.ZipFile(backup_path, "r") as archive:
@@ -331,7 +346,9 @@ def restore_backup(backup_path: Path) -> Path:
         # Reuse the same database checks as archive validation.
         validate_database(staged_database)
 
-        # Preserve the existing data until the replacement is verified.
+        # Record intent before each consequential directory change.
+        write_restore_journal(journal_state, "prepared")
+        journal_started = True
         if live_root.exists():
             live_root.rename(previous_root)
             old_moved = True
@@ -373,6 +390,9 @@ def restore_backup(backup_path: Path) -> Path:
                     "have been inspected."
                 ) from rollback_error
 
+            # Normal exception rollback completed; preserve the recovery ZIP.
+            clear_restore_journal(timestamp)
+            journal_started = False
             raise RuntimeError(
                 "Restoration failed verification. "
                 "The previous data has been restored.\n"
@@ -396,6 +416,9 @@ def restore_backup(backup_path: Path) -> Path:
                 f"Restore succeeded, but cleanup was incomplete: {error}"
             )
 
+        write_restore_journal(journal_state, "complete")
+        clear_restore_journal(timestamp)
+        journal_started = False
         return safety_backup
 
     finally:
@@ -403,6 +426,9 @@ def restore_backup(backup_path: Path) -> Path:
         # Otherwise remove the unused staging directory.
         if not new_installed and staging_root.exists():
             shutil.rmtree(staging_root)
+        if journal_started and not old_moved and not new_installed:
+            # No original data was moved, so there is nothing to recover.
+            clear_restore_journal(timestamp)
 
 
 def verify_restored_database(database_path: Path) -> None:

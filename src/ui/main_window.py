@@ -27,7 +27,7 @@ from project_repository import (
     update_project,
     delete_project,
 )
-from backup import create_backup
+from backup import create_backup, validate_backup
 from ui.project_dialog import ProjectDialog
 from ui.project_details import ProjectDetailsDialog
 
@@ -52,6 +52,13 @@ class MainWindow(QMainWindow):
         backup_action = QAction("Backup...", self)
         backup_action.triggered.connect(self.backup_data)
         file_menu.addAction(backup_action)
+        restore_action = QAction("Restore Backup...", self)
+
+        restore_action.triggered.connect(
+            self.restore_data
+        )
+
+        file_menu.addAction(restore_action)
         file_menu.addSeparator()
         
         exit_action = QAction("Exit", self)
@@ -400,4 +407,45 @@ class MainWindow(QMainWindow):
             self,
             "Backup Complete",
             f"MycoHelper backup saved to:\n{destination}",
+        )
+
+
+    def restore_data(self) -> None:
+        """
+        Let the user select and validate a backup.
+
+        This checkpoint deliberately does not modify live data.
+        """
+        filename, _ = QFileDialog.getOpenFileName(
+            self,
+            "Select MycoHelper Backup",
+            "",
+            "ZIP Archives (*.zip)",
+        )
+
+        if not filename:
+            return
+
+        try:
+            summary = validate_backup(Path(filename))
+
+        except Exception as error:
+            QMessageBox.critical(
+                self,
+                "Invalid Backup",
+                f"Could not validate the backup:\n{error}",
+            )
+            return
+
+        QMessageBox.information(
+            self,
+            "Backup Validated",
+            (
+                "The selected backup passed validation.\n\n"
+                f"Projects: {summary['projects']}\n"
+                f"Events: {summary['events']}\n"
+                f"Photographs: {summary['photos']}\n"
+                f"Schema version: {summary['schema_version']}\n\n"
+                "No existing data has been changed.\n"
+            ),
         )

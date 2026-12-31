@@ -19,6 +19,8 @@ from PySide6.QtWidgets import QDialog
 from project_repository import (
     create_project,
     get_projects,
+    get_project,
+    update_project,
     delete_project,
 )
 from ui.project_dialog import ProjectDialog
@@ -111,14 +113,18 @@ class MainWindow(QMainWindow):
         self.new_button = QPushButton("New Project")
         self.delete_button = QPushButton("Delete Project")
         self.delete_button.setEnabled(False)
+        self.edit_button = QPushButton("Edit Project")
+        self.edit_button.setEnabled(False)
 
         button_layout.addWidget(self.new_button)
+        button_layout.addWidget(self.edit_button)
         button_layout.addWidget(self.delete_button)
         button_layout.addStretch()
 
         main_layout.addLayout(button_layout)
 
         self.new_button.clicked.connect(self.new_project)
+        self.edit_button.clicked.connect(self.edit_project)
         self.delete_button.clicked.connect(self.delete_project)
         # Connect after the button exists: selection changes update its state.
         self.project_table.itemSelectionChanged.connect(
@@ -258,11 +264,11 @@ class MainWindow(QMainWindow):
 
     
     def update_delete_button(self) -> None:
-        """Enable deletion only when a project is selected."""
+        """Enable project actions only when a project is selected."""
         selected = self.project_table.selectedItems()
 
         self.delete_button.setEnabled(bool(selected))
-
+        self.edit_button.setEnabled(bool(selected))
 
     def filter_projects(self, text: str) -> None:
         """
@@ -288,3 +294,60 @@ class MainWindow(QMainWindow):
             )
 
             self.project_table.setRowHidden(row, not matches)
+
+
+    def edit_project(self) -> None:
+        """Edit the selected project without changing its database ID."""
+
+        row = self.project_table.currentRow()
+
+        if row < 0:
+            return
+
+        item = self.project_table.item(row, 0)
+
+        if item is None:
+            return
+
+        project_id = item.data(Qt.ItemDataRole.UserRole)
+
+        project_data = get_project(project_id)
+
+        if project_data is None:
+            QMessageBox.warning(
+                self,
+                "Project Not Found",
+                "The selected project no longer exists.",
+            )
+            self.load_projects()
+            return
+
+        dialog = ProjectDialog(self, project_data=project_data)
+
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+
+        data = dialog.get_data()
+
+        try:
+            updated = update_project(
+                project_id=project_id,
+                **data,
+            )
+
+        except Exception as error:
+            QMessageBox.critical(
+                self,
+                "Unable to Update Project",
+                f"Could not update the project:\n{error}",
+            )
+            return
+
+        if not updated:
+            QMessageBox.warning(
+                self,
+                "Project Not Found",
+                "The project no longer exists.",
+            )
+
+        self.load_projects()

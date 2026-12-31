@@ -1,9 +1,11 @@
 import sqlite3
+import os
+import shutil
 import tempfile
 import zipfile
 
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from database import (
     get_database_path, 
@@ -219,3 +221,150 @@ def validate_backup(backup_path: Path) -> dict:
         "photos": len(photo_paths),
         "schema_version": version,
     }
+
+
+def restore_backup(backup_path: Path) -> Path:
+    """
+    Restore a validated MycoHelper backup.
+
+    Stage replacement data before changing live files.
+    Preserve the previous data directory for recovery.
+
+    Returns the location of the previous data directory.
+    """
+    backup_path = Path(backup_path)
+
+    # Validate before touching existing application data.
+    validate_backup(backup_path)
+
+    live_root = get_database_path().parent.parent
+    local_app_data = live_root.parent
+
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+
+    previous_root = local_app_data / f"MycoHelper-before-restore-{timestamp}"
+
+    safety_directory = local_app_data / "MycoHelperSafetyBackups"
+    safety_directory.mkdir(parents=True, exist_ok=True)
+
+    safety_backup = safety_directory / f"MycoHelper_Safety_{timestamp}.zip"
+
+    if previous_root.exists() or safety_backup.exists():
+        raise FileExistsError("A restore safety file already exists. Try again.")
+
+    # Create a separate recovery ZIP before replacing anything.
+    create_backup(safety_backup)
+
+    staging_root = Path(
+        tempfile.mkdtemp(
+            prefix="MycoHelper-restore-",
+            dir=local_app_data,
+        )
+    )
+
+    old_moved = False
+    new_installed = False
+
+    try:
+        with zipfile.ZipFile(backup_path, "r") as archive:
+            entries = archive.infolist()
+
+            # Apply conservative limits to uncompressed archive contents.
+            if len(entries) > 10000:
+                raise ValueError("Backup contains too many files.")
+
+            if sum(entry.file_size for entry in entries) > 8 * 1024**3:
+                raise ValueError("Backup exceeds the 8 GB restore limit.")
+
+            seen = set()
+
+            for entry in entries:
+                name = entry.filename.replace("\\", "/")
+                path = PurePosixPath(name)
+
+                # Only restore the database and managed photographs.
+                if (
+                    path.is_absolute()
+                    or ".." in path.parts
+                    or ":" in name
+                    or not path.parts
+                    or path.parts[0] not in ("myco.db", "photos")
+                ):
+                    raise ValueError(f"Unsafe backup entry: {name}")
+
+                if name in seen:
+                    raise ValueError(f"Duplicate backup entry: {name}")
+
+                seen.add(name)
+
+                if entry.is_dir():
+                    continue
+
+                # Reject symbolic links stored in ZIP archives.
+                file_type = (entry.external_attr >> 16) & 0o170000
+                if file_type == 0o120000:
+                    raise ValueError(f"Symbolic link not allowed: {name}")
+
+                if name == "myco.db":
+                    destination = staging_root / "data" / "myco.db"
+                elif path.parts[0] == "photos" and len(path.parts) >= 3:
+                    destination = staging_root.joinpath(*path.parts)
+                else:
+                    raise ValueError(f"Unexpected backup entry: {name}")
+
+                destination.parent.mkdir(parents=True, exist_ok=True)
+
+                with archive.open(entry) as source:
+                    with destination.open("wb") as target:
+                        shutil.copyfileobj(source, target)
+
+        staged_database = staging_root / "data" / "myco.db"
+
+        if not staged_database.is_file():
+            raise ValueError("The staged database is missing.")
+
+        # Verify the staged database before switching directories.
+        connection = sqlite3.connect(
+            staged_database.as_uri() + "?mode=ro",
+            uri=True,
+        )
+
+        try:
+            result = connection.execute(
+                "PRAGMA integrity_check"
+            ).fetchone()[0]
+
+            version = connection.execute(
+                "PRAGMA user_version"
+            ).fetchone()[0]
+
+            if result != "ok" or version != SCHEMA_VERSION:
+                raise ValueError("Staged database validation failed.")
+
+        finally:
+            connection.close()
+
+        # Move the entire old data directory aside.
+        # No existing data is deleted during this operation.
+        if live_root.exists():
+            live_root.rename(previous_root)
+            old_moved = True
+
+        try:
+            staging_root.rename(live_root)
+            new_installed = True
+
+        except Exception:
+            # Restore the previous directory if installation fails.
+            if old_moved:
+                previous_root.rename(live_root)
+                old_moved = False
+            raise
+
+        return previous_root if old_moved else safety_backup
+
+    finally:
+        # If staging was successfully installed, this path no longer exists.
+        # Otherwise remove the unused staging directory.
+        if not new_installed and staging_root.exists():
+            shutil.rmtree(staging_root)

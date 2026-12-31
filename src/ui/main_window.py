@@ -27,7 +27,13 @@ from project_repository import (
     update_project,
     delete_project,
 )
-from backup import create_backup, validate_backup
+
+from backup import (
+    create_backup,
+    validate_backup,
+    restore_backup,
+)
+
 from ui.project_dialog import ProjectDialog
 from ui.project_details import ProjectDetailsDialog
 
@@ -412,9 +418,10 @@ class MainWindow(QMainWindow):
 
     def restore_data(self) -> None:
         """
-        Let the user select and validate a backup.
+        Validate and restore a backup after explicit confirmation.
 
-        This checkpoint deliberately does not modify live data.
+        Close the application after a successful restore so that
+        all views are rebuilt from the restored database.
         """
         filename, _ = QFileDialog.getOpenFileName(
             self,
@@ -426,8 +433,10 @@ class MainWindow(QMainWindow):
         if not filename:
             return
 
+        backup_path = Path(filename)
+
         try:
-            summary = validate_backup(Path(filename))
+            summary = validate_backup(backup_path)
 
         except Exception as error:
             QMessageBox.critical(
@@ -437,15 +446,50 @@ class MainWindow(QMainWindow):
             )
             return
 
-        QMessageBox.information(
+        confirmation = QMessageBox.warning(
             self,
-            "Backup Validated",
+            "Confirm Restore",
             (
-                "The selected backup passed validation.\n\n"
+                "Restore this MycoHelper backup?\n\n"
                 f"Projects: {summary['projects']}\n"
                 f"Events: {summary['events']}\n"
-                f"Photographs: {summary['photos']}\n"
-                f"Schema version: {summary['schema_version']}\n\n"
-                "No existing data has been changed.\n"
+                f"Photographs: {summary['photos']}\n\n"
+                "Your current data will be replaced.\n"
+                "A safety backup will be created first.\n\n"
+                "Close any other running MycoHelper instances before continuing."
+            ),
+            QMessageBox.StandardButton.Yes
+            | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+
+        if confirmation != QMessageBox.StandardButton.Yes:
+            return
+
+        try:
+            previous_directory = restore_backup(backup_path)
+
+        except Exception as error:
+            QMessageBox.critical(
+                self,
+                "Restore Failed",
+                (
+                    f"Could not restore the backup:\n{error}\n\n"
+                    "Check the MycoHelper data and safety-backup "
+                    "directories before attempting another restore."
+                ),
+            )
+            return
+
+        QMessageBox.information(
+            self,
+            "Restore Complete",
+            (
+                "The backup has been restored successfully.\n\n"
+                f"Previous data location:\n{previous_directory}\n\n"
+                "MycoHelper will now close.\n"
+                "Restart it to load the restored data."
             ),
         )
+
+        self.close()

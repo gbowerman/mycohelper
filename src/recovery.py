@@ -68,3 +68,36 @@ def recover_original_data(operation_id: str) -> Path:
     # Keep the recovery ZIP and any interrupted replacement for inspection.
     clear_restore_journal(operation_id)
     return failed if moved_replacement else live
+
+
+def inspect_completed_restore(state: dict) -> tuple[bool, str]:
+    """Allow journal dismissal only for a verified, completed restore."""
+    if state.get("phase") != "complete":
+        return False, "Restore is not recorded as complete. Manual review is required."
+
+    live = Path(state["live_root"])
+    previous = Path(state["previous_root"])
+    operation = state["operation_id"]
+    expected_live = get_database_path().parent.parent
+    if (live != expected_live or previous.parent != live.parent
+            or previous.name != f"MycoHelper-before-restore-{operation}"):
+        return False, "Journal paths do not match MycoHelper's expected locations."
+    if not live.is_dir():
+        return False, "Live data directory is missing."
+    try:
+        validate_database(live / "data" / "myco.db")
+    except Exception as error:
+        return False, f"Live database failed validation: {error}"
+    return True, "The installed database validates. Existing files will be preserved."
+
+
+def accept_completed_restore(operation_id: str) -> None:
+    """Keep the installed database and dismiss only its completed journal."""
+    state = read_restore_journal()
+    if state is None or state.get("operation_id") != operation_id:
+        raise RuntimeError("Restore journal changed. Operation cancelled.")
+    allowed, reason = inspect_completed_restore(state)
+    if not allowed:
+        raise RuntimeError(reason)
+    # No directory or ZIP cleanup here: only remove the journal.
+    clear_restore_journal(operation_id)

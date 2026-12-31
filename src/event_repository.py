@@ -636,3 +636,138 @@ def update_event(
 
     finally:
         connection.close()
+
+
+def get_event_measurement(event_id: int) -> float | None:
+    """
+    Retrieve the measurement associated with an event.
+
+    Returns the temperature for fruiting events, fresh weight
+    for harvests, or dry weight for drying events.
+
+    Returns None when the measurement is absent.
+    """
+    connection = get_connection()
+
+    try:
+        event = connection.execute(
+            """
+            SELECT event_type
+            FROM events
+            WHERE id = ?
+            """,
+            (event_id,),
+        ).fetchone()
+
+        if event is None:
+            raise ValueError("Event not found.")
+
+        event_type = event[0]
+
+        queries = {
+            "fruiting_conditions": """
+                SELECT temperature
+                FROM fruiting_conditions
+                WHERE event_id = ?
+            """,
+            "harvest": """
+                SELECT fresh_weight
+                FROM harvests
+                WHERE event_id = ?
+            """,
+            "drying": """
+                SELECT dry_weight
+                FROM drying
+                WHERE event_id = ?
+            """,
+        }
+
+        if event_type not in queries:
+            return None
+
+        row = connection.execute(
+            queries[event_type],
+            (event_id,),
+        ).fetchone()
+
+        if row is None:
+            raise ValueError("Event details not found.")
+
+        return row[0]
+
+    finally:
+        connection.close()
+
+
+def update_event_measurement(
+    event_id: int,
+    measurement: float | None,
+) -> bool:
+    """
+    Update an event-specific measurement without changing
+    the event's identity or relationships.
+
+    Fruiting temperature and harvest weight may be NULL.
+    Dry weight is required.
+    """
+    connection = get_connection()
+
+    try:
+        event = connection.execute(
+            """
+            SELECT event_type
+            FROM events
+            WHERE id = ?
+            """,
+            (event_id,),
+        ).fetchone()
+
+        if event is None:
+            return False
+
+        event_type = event[0]
+
+        if measurement is not None and measurement < 0:
+            raise ValueError("Measurement cannot be negative.")
+
+        if event_type == "drying" and measurement is None:
+            raise ValueError("Dry weight is required.")
+
+        queries = {
+            "fruiting_conditions": """
+                UPDATE fruiting_conditions
+                SET temperature = ?
+                WHERE event_id = ?
+            """,
+            "harvest": """
+                UPDATE harvests
+                SET fresh_weight = ?
+                WHERE event_id = ?
+            """,
+            "drying": """
+                UPDATE drying
+                SET dry_weight = ?
+                WHERE event_id = ?
+            """,
+        }
+
+        if event_type not in queries:
+            raise ValueError(
+                "This event type does not have an editable measurement."
+            )
+
+        cursor = connection.execute(
+            queries[event_type],
+            (measurement, event_id),
+        )
+
+        connection.commit()
+
+        return cursor.rowcount > 0
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        connection.close()

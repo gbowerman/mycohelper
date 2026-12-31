@@ -3,11 +3,13 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QHBoxLayout,
     QDialog,
+    QHeaderView,
     QLabel,
     QGroupBox,
     QMessageBox,
     QPushButton,
     QScrollArea,
+    QSplitter,
     QTableWidgetItem,
     QTableWidget,
     QTableWidgetItem,
@@ -128,7 +130,6 @@ class ProjectDetailsDialog(QDialog):
 
                 self.events_table.setItem(row, column, item)
 
-        self.events_table.resizeColumnsToContents()
 
     def update_remove_buttons(self) -> None:
         """Enable removal buttons only when a row is selected."""
@@ -148,7 +149,7 @@ class ProjectDetailsDialog(QDialog):
         self.project_id = project_id
 
         self.setWindowTitle(f"MycoHelper - {project_name}")
-        self.resize(650, 500)
+        self.resize(1000, 700)
 
         layout = QVBoxLayout(self)
         self.tabs = QTabWidget()
@@ -171,6 +172,18 @@ class ProjectDetailsDialog(QDialog):
             ["Date", "Event", "Jar", "Box", "Details"]
         )
 
+        header = self.events_table.horizontalHeader()
+
+        header.setSectionResizeMode(
+            QHeaderView.ResizeMode.Interactive
+        )
+
+        # Give the Details column the remaining available width.
+        header.setSectionResizeMode(
+            4,
+            QHeaderView.ResizeMode.Stretch
+        )
+
         self.events_table.setEditTriggers(
             QTableWidget.EditTrigger.NoEditTriggers
         )
@@ -183,7 +196,10 @@ class ProjectDetailsDialog(QDialog):
             self.open_event_details
         )
 
-        events_layout.addWidget(self.events_table)
+        # Allow the user to resize the timeline and event details independently.
+        self.events_splitter = QSplitter(Qt.Orientation.Vertical)
+
+        self.events_splitter.addWidget(self.events_table)
 
        # Display the selected event's notes and photographs below the timeline.
         details_group = QGroupBox("Selected Event")
@@ -206,7 +222,12 @@ class ProjectDetailsDialog(QDialog):
         self.photo_scroll.setWidget(self.photo_container)
         details_layout.addWidget(self.photo_scroll)
 
-        events_layout.addWidget(details_group) 
+        self.events_splitter.addWidget(details_group)
+
+        self.events_splitter.setStretchFactor(0, 3)
+        self.events_splitter.setStretchFactor(1, 2)
+
+        events_layout.addWidget(self.events_splitter)
 
         self.events_table.itemSelectionChanged.connect(
             self.update_event_details

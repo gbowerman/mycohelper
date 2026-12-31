@@ -3,13 +3,13 @@ from PySide6.QtWidgets import (
     QWidget,
     QVBoxLayout,
     QHBoxLayout,
+    QHeaderView,
     QPushButton,
     QTableWidget,
     QTableWidgetItem,
     QLabel,
     QMessageBox,
-    QLineEdit, 
-    QHeaderView
+    QLineEdit
 )
 
 from PySide6.QtCore import Qt
@@ -77,6 +77,18 @@ class MainWindow(QMainWindow):
         self.project_table.setHorizontalHeaderLabels(
             ["Project", "Species", "Strain", "Started"]
         )
+
+       # Let the project name use extra horizontal space.
+        header = self.project_table.horizontalHeader()
+
+        header.setSectionResizeMode(
+            QHeaderView.ResizeMode.Interactive
+        )
+
+        header.setSectionResizeMode(
+            0,
+            QHeaderView.ResizeMode.Stretch
+        ) 
 
         self.project_table.setSelectionBehavior(
             QTableWidget.SelectionBehavior.SelectRows
@@ -150,7 +162,6 @@ class MainWindow(QMainWindow):
                 self.project_table.setItem(row, column, item)
 
         self.project_table.setSortingEnabled(True)
-        self.project_table.resizeColumnsToContents()
 
         self.filter_projects(self.search_box.text())
         self.update_delete_button()

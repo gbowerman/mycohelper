@@ -42,7 +42,8 @@ from event_repository import (
     get_events,
     get_event,
     update_event,
-    update_event_measurement
+    update_event_measurement,
+    update_event_details as save_event_details
 )
 
 from cultivation_repository import (
@@ -992,17 +993,14 @@ class ProjectDetailsDialog(QDialog):
         data = dialog.get_data()
 
         try:
-            updated = update_event(
+            updated = save_event_details(
                 event_id=event_id,
                 event_date=data["event_date"],
                 notes=data["notes"],
+                measurement=data.get("measurement"),
+                jar_id=data.get("jar_id"),
+                box_id=data.get("box_id"),
             )
-
-            if updated and "measurement" in data:
-                update_event_measurement(
-                    event_id=event_id,
-                    measurement=data["measurement"],
-                )
 
         except Exception as error:
             QMessageBox.critical(

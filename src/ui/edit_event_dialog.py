@@ -8,8 +8,10 @@ from PySide6.QtWidgets import (
     QDateEdit,
     QTextEdit,
     QDialogButtonBox,
+    QComboBox
 )
-from event_repository import get_event_measurement
+from event_repository import get_event_measurement, get_event_associations
+from cultivation_repository import get_jars, get_boxes
 
 
 class EditEventDialog(QDialog):
@@ -85,6 +87,49 @@ class EditEventDialog(QDialog):
 
             layout.addRow(label, self.measurement)
 
+        self.jar_combo = None
+        self.box_combo = None
+
+        associations = get_event_associations(event_data["id"])
+
+        if self.event_type in ("break_and_shake", "spawn_to_bulk"):
+            self.jar_combo = QComboBox()
+
+            for jar_id, jar_number in get_jars(event_data["project_id"]):
+                self.jar_combo.addItem(f"Jar {jar_number}", jar_id)
+
+            index = self.jar_combo.findData(associations["jar_id"])
+
+            if index >= 0:
+                self.jar_combo.setCurrentIndex(index)
+
+            layout.addRow("Jar:", self.jar_combo)
+
+        if self.event_type in (
+            "spawn_to_bulk",
+            "fruiting_conditions",
+            "harvest",
+        ):
+            self.box_combo = QComboBox()
+
+            for box_id, box_number, description in get_boxes(
+                event_data["project_id"]
+            ):
+                label = f"Box {box_number}"
+
+                if description:
+                    label += f" - {description}"
+
+                self.box_combo.addItem(label, box_id)
+
+            index = self.box_combo.findData(associations["box_id"])
+
+            if index >= 0:
+                self.box_combo.setCurrentIndex(index)
+
+            layout.addRow("Box:", self.box_combo)
+
+
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Save
             | QDialogButtonBox.StandardButton.Cancel
@@ -111,5 +156,11 @@ class EditEventDialog(QDialog):
                 data["measurement"] = None
             else:
                 data["measurement"] = self.measurement.value()
+
+        if self.jar_combo is not None:
+            data["jar_id"] = self.jar_combo.currentData()
+
+        if self.box_combo is not None:
+            data["box_id"] = self.box_combo.currentData()
 
         return data

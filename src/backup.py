@@ -331,8 +331,7 @@ def restore_backup(backup_path: Path) -> Path:
         # Reuse the same database checks as archive validation.
         validate_database(staged_database)
 
-        # Move the entire old data directory aside.
-        # No existing data is deleted during this operation.
+        # Preserve the existing data until the replacement is verified.
         if live_root.exists():
             live_root.rename(previous_root)
             old_moved = True
@@ -341,19 +340,48 @@ def restore_backup(backup_path: Path) -> Path:
             staging_root.rename(live_root)
             new_installed = True
 
-        except Exception:
-            # Restore the previous directory if installation fails.
-            if old_moved:
-                previous_root.rename(live_root)
-                old_moved = False
-            raise
+            # Verification happens before old data is removed.
+            verify_restored_database(
+                live_root / "data" / "myco.db"
+            )
 
-        # Verify the newly installed database before removing recovery data.
-        verify_restored_database(
-            live_root / "data" / "myco.db"
-        )
+        except Exception as restore_error:
+            # Keep the failed replacement for diagnosis rather than
+            # deleting it before the original data is recovered.
+            failed_root = local_app_data / (
+                f"MycoHelper-failed-restore-{timestamp}"
+            )
 
-        # Cleanup failures must not invalidate an otherwise successful restore.
+            try:
+                if new_installed and live_root.exists():
+                    live_root.rename(failed_root)
+                    new_installed = False
+
+                if old_moved and previous_root.exists():
+                    previous_root.rename(live_root)
+                    old_moved = False
+
+            except Exception as rollback_error:
+                raise RuntimeError(
+                    "Restoration failed and automatic rollback also failed.\n"
+                    f"Restore error: {restore_error}\n"
+                    f"Rollback error: {rollback_error}\n"
+                    f"Original data location: {previous_root}\n"
+                    f"Failed replacement location: {failed_root}\n"
+                    f"Recovery ZIP: {safety_backup}\n"
+                    "Do not attempt another restore until these files "
+                    "have been inspected."
+                ) from rollback_error
+
+            raise RuntimeError(
+                "Restoration failed verification. "
+                "The previous data has been restored.\n"
+                f"Reason: {restore_error}\n"
+                f"Recovery ZIP: {safety_backup}"
+            ) from restore_error
+
+        # The replacement passed verification.
+        # Cleanup failures should not undo a successful restore.
         try:
             if old_moved and previous_root.exists():
                 shutil.rmtree(previous_root)
@@ -364,7 +392,9 @@ def restore_backup(backup_path: Path) -> Path:
             )
 
         except OSError as error:
-            print(f"Restore succeeded, but cleanup was incomplete: {error}")
+            print(
+                f"Restore succeeded, but cleanup was incomplete: {error}"
+            )
 
         return safety_backup
 

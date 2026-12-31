@@ -36,6 +36,7 @@ from backup import (
 
 from ui.project_dialog import ProjectDialog
 from ui.project_details import ProjectDetailsDialog
+from ui.settings_dialog import SettingsDialog
 
 
 class MainWindow(QMainWindow):
@@ -65,6 +66,15 @@ class MainWindow(QMainWindow):
         )
 
         file_menu.addAction(restore_action)
+        file_menu.addSeparator()
+
+        settings_action = QAction("Settings...", self)
+
+        settings_action.triggered.connect(
+            self.open_settings
+        )
+
+        file_menu.addAction(settings_action)
         file_menu.addSeparator()
         
         exit_action = QAction("Exit", self)
@@ -493,3 +503,9 @@ class MainWindow(QMainWindow):
         )
 
         self.close()
+
+
+    def open_settings(self) -> None:
+        """Open the application preferences dialog."""
+        dialog = SettingsDialog(self)
+        dialog.exec()

@@ -1,8 +1,12 @@
+from datetime import datetime
+from pathlib import Path
+
 from PySide6.QtWidgets import (
     QMainWindow,
     QWidget,
     QVBoxLayout,
     QHBoxLayout,
+    QFileDialog,
     QHeaderView,
     QPushButton,
     QTableWidget,
@@ -23,6 +27,7 @@ from project_repository import (
     update_project,
     delete_project,
 )
+from backup import create_backup
 from ui.project_dialog import ProjectDialog
 from ui.project_details import ProjectDetailsDialog
 
@@ -44,6 +49,11 @@ class MainWindow(QMainWindow):
         """Create the application menu and Exit action."""
         file_menu = self.menuBar().addMenu("&File")
 
+        backup_action = QAction("Backup...", self)
+        backup_action.triggered.connect(self.backup_data)
+        file_menu.addAction(backup_action)
+        file_menu.addSeparator()
+        
         exit_action = QAction("Exit", self)
         exit_action.triggered.connect(self.close)
 
@@ -351,3 +361,43 @@ class MainWindow(QMainWindow):
             )
 
         self.load_projects()
+
+
+    def backup_data(self) -> None:
+        """Let the user choose a destination for a complete backup."""
+
+        timestamp = datetime.now().strftime("%Y-%m-%d_%H%M")
+
+        suggested_name = f"MycoHelper_Backup_{timestamp}.zip"
+
+        filename, _ = QFileDialog.getSaveFileName(
+            self,
+            "Backup MycoHelper",
+            suggested_name,
+            "ZIP Archives (*.zip)",
+        )
+
+        if not filename:
+            return
+
+        destination = Path(filename)
+
+        if destination.suffix.lower() != ".zip":
+            destination = destination.with_suffix(".zip")
+
+        try:
+            create_backup(destination)
+
+        except Exception as error:
+            QMessageBox.critical(
+                self,
+                "Backup Failed",
+                f"Could not create backup:\n{error}",
+            )
+            return
+
+        QMessageBox.information(
+            self,
+            "Backup Complete",
+            f"MycoHelper backup saved to:\n{destination}",
+        )

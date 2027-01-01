@@ -1,9 +1,9 @@
-!define APP_VERSION "0.1.0"
+!include "generated_version.nsh"
 
 Name "Mycology Helper ${APP_VERSION}"
 OutFile "MycoHelperSetup.exe"
 
-VIProductVersion "0.1.0.0"
+VIProductVersion "${APP_VERSION}.0"
 VIAddVersionKey "ProductName" "MycoHelper"
 VIAddVersionKey "ProductVersion" "${APP_VERSION}"
 VIAddVersionKey "FileDescription" "MycoHelper Installer"

@@ -3,10 +3,14 @@
 Name "Mycology Helper ${APP_VERSION}"
 OutFile "MycoHelperSetup.exe"
 
+LoadLanguageFile "${NSISDIR}\Contrib\Language files\English.nlf"
+
 VIProductVersion "${APP_VERSION}.0"
-VIAddVersionKey "ProductName" "MycoHelper"
-VIAddVersionKey "ProductVersion" "${APP_VERSION}"
-VIAddVersionKey "FileDescription" "MycoHelper Installer"
+
+VIAddVersionKey /LANG=${LANG_ENGLISH} "ProductName" "MycoHelper"
+VIAddVersionKey /LANG=${LANG_ENGLISH} "ProductVersion" "${APP_VERSION}"
+VIAddVersionKey /LANG=${LANG_ENGLISH} "FileVersion" "${APP_VERSION}.0"
+VIAddVersionKey /LANG=${LANG_ENGLISH} "FileDescription" "MycoHelper Installer"
 
 ; Install binaries separately from user data, which lives under
 ; $LOCALAPPDATA\MycoHelper\data and must survive uninstall/reinstall.

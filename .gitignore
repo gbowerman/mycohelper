@@ -20,3 +20,6 @@ dist/
 installer/exe_version.txt
 installer/generated_uninstall.nsh
 installer/generated_version.nsh
+
+# Versioned release installers
+installer/MycoHelperSetup-v*.exe

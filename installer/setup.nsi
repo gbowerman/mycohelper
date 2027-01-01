@@ -33,6 +33,7 @@ Section "Uninstall"
     DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\MycoHelper"
     Delete "$DESKTOP\Myco Helper.lnk"
 
-    ; Only remove installed program files, never the separate user database.
-    RMDir /r "$INSTDIR"
+    ; Delete only files from the build manifest; remove directories if empty.
+    ; Never recursively remove an arbitrary user-selected install folder.
+    !include "generated_uninstall.nsh"
 SectionEnd

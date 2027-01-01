@@ -13,10 +13,14 @@ from PySide6.QtCore import QDate
 
 
 class ProjectDialog(QDialog):
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, project_data: dict | None = None):
         super().__init__(parent)
 
-        self.setWindowTitle("New Cultivation Project")
+        self.setWindowTitle(
+            "Edit Cultivation Project"
+            if project_data is not None
+            else "New Cultivation Project"
+        )
         self.resize(450, 400)
 
         layout = QFormLayout(self)
@@ -75,6 +79,9 @@ class ProjectDialog(QDialog):
         buttons.rejected.connect(self.reject)
 
         layout.addRow(buttons)
+        
+        if project_data is not None:
+            self.populate_fields(project_data)
 
     def validate_and_accept(self):
         if not self.name.text().strip():
@@ -111,3 +118,37 @@ class ProjectDialog(QDialog):
             "substrate": self.substrate.text().strip() or None,
             "temperature": self.temperature.value(),
         }
+
+
+    def populate_fields(self, data: dict) -> None:
+        """Populate the form with an existing project's values."""
+
+        self.name.setText(data["name"])
+        self.species.setText(data["species"])
+        self.strain.setText(data["strain"] or "")
+        self.grain.setText(data["grain"] or "")
+        self.substrate.setText(data["substrate"] or "")
+
+        index = self.project_type.findData(data["project_type"])
+
+        if index >= 0:
+            self.project_type.setCurrentIndex(index)
+
+        self.start_date.setDate(
+            QDate.fromString(data["start_date"], "yyyy-MM-dd")
+        )
+
+        if data["inoculation_date"]:
+            self.has_inoculation_date.setChecked(True)
+
+            self.inoculation_date.setDate(
+                QDate.fromString(
+                    data["inoculation_date"],
+                    "yyyy-MM-dd"
+                )
+            )
+        else:
+            self.has_inoculation_date.setChecked(False)
+
+        if data["temperature"] is not None:
+            self.temperature.setValue(data["temperature"])

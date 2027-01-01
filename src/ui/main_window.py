@@ -1,26 +1,46 @@
+from datetime import datetime
+from pathlib import Path
+
 from PySide6.QtWidgets import (
     QMainWindow,
     QWidget,
     QVBoxLayout,
     QHBoxLayout,
+    QFileDialog,
+    QHeaderView,
     QPushButton,
     QTableWidget,
     QTableWidgetItem,
     QLabel,
     QMessageBox,
+    QLineEdit
 )
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QDialog
 
+from version import APP_NAME, APP_VERSION
+
 from project_repository import (
     create_project,
     get_projects,
+    get_project,
+    update_project,
     delete_project,
 )
+
+from backup import (
+    create_backup,
+    validate_backup,
+    require_backup_directory,
+    restore_backup,
+)
+
+from settings import load_settings, save_settings
 from ui.project_dialog import ProjectDialog
 from ui.project_details import ProjectDetailsDialog
+from ui.settings_dialog import SettingsDialog
 
 
 class MainWindow(QMainWindow):
@@ -29,7 +49,7 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
 
-        self.setWindowTitle("MycoHelper")
+        self.setWindowTitle(f"{APP_NAME} {APP_VERSION}")
         self.resize(800, 500)
 
         self.create_menu()
@@ -40,6 +60,27 @@ class MainWindow(QMainWindow):
         """Create the application menu and Exit action."""
         file_menu = self.menuBar().addMenu("&File")
 
+        backup_action = QAction("Backup...", self)
+        backup_action.triggered.connect(self.backup_data)
+        file_menu.addAction(backup_action)
+        restore_action = QAction("Restore Backup...", self)
+
+        restore_action.triggered.connect(
+            self.restore_data
+        )
+
+        file_menu.addAction(restore_action)
+        file_menu.addSeparator()
+
+        settings_action = QAction("Settings...", self)
+
+        settings_action.triggered.connect(
+            self.open_settings
+        )
+
+        file_menu.addAction(settings_action)
+        file_menu.addSeparator()
+        
         exit_action = QAction("Exit", self)
         exit_action.triggered.connect(self.close)
 
@@ -55,6 +96,19 @@ class MainWindow(QMainWindow):
         title = QLabel("Cultivation Projects")
         main_layout.addWidget(title)
 
+        # Filter the displayed projects without modifying database records.
+        self.search_box = QLineEdit()
+        self.search_box.setPlaceholderText(
+            "Search projects by name, species, or strain..."
+        )
+        self.search_box.setClearButtonEnabled(True)
+
+        main_layout.addWidget(self.search_box)
+
+        self.search_box.textChanged.connect(
+            self.filter_projects
+        )
+
         self.project_table = QTableWidget()
         # Hide row numbers because they are display positions, not project IDs.
         self.project_table.verticalHeader().setVisible(False)
@@ -62,6 +116,18 @@ class MainWindow(QMainWindow):
         self.project_table.setHorizontalHeaderLabels(
             ["Project", "Species", "Strain", "Started"]
         )
+
+       # Let the project name use extra horizontal space.
+        header = self.project_table.horizontalHeader()
+
+        header.setSectionResizeMode(
+            QHeaderView.ResizeMode.Interactive
+        )
+
+        header.setSectionResizeMode(
+            0,
+            QHeaderView.ResizeMode.Stretch
+        ) 
 
         self.project_table.setSelectionBehavior(
             QTableWidget.SelectionBehavior.SelectRows
@@ -75,6 +141,8 @@ class MainWindow(QMainWindow):
         self.project_table.itemSelectionChanged.connect(
             self.update_delete_button
         )
+
+        self.project_table.setSortingEnabled(True)
         main_layout.addWidget(self.project_table)
 
         button_layout = QHBoxLayout()
@@ -82,14 +150,18 @@ class MainWindow(QMainWindow):
         self.new_button = QPushButton("New Project")
         self.delete_button = QPushButton("Delete Project")
         self.delete_button.setEnabled(False)
+        self.edit_button = QPushButton("Edit Project")
+        self.edit_button.setEnabled(False)
 
         button_layout.addWidget(self.new_button)
+        button_layout.addWidget(self.edit_button)
         button_layout.addWidget(self.delete_button)
         button_layout.addStretch()
 
         main_layout.addLayout(button_layout)
 
         self.new_button.clicked.connect(self.new_project)
+        self.edit_button.clicked.connect(self.edit_project)
         self.delete_button.clicked.connect(self.delete_project)
         # Connect after the button exists: selection changes update its state.
         self.project_table.itemSelectionChanged.connect(
@@ -103,6 +175,9 @@ class MainWindow(QMainWindow):
 
     def load_projects(self) -> None:
         """Refresh the table from SQLite, preserving project IDs as item data."""
+
+        self.project_table.setSortingEnabled(False)
+        
         projects = get_projects()
 
         self.project_table.setRowCount(len(projects))
@@ -129,7 +204,9 @@ class MainWindow(QMainWindow):
 
                 self.project_table.setItem(row, column, item)
 
-        self.project_table.resizeColumnsToContents()
+        self.project_table.setSortingEnabled(True)
+
+        self.filter_projects(self.search_box.text())
         self.update_delete_button()
 
     def new_project(self) -> None:
@@ -224,7 +301,254 @@ class MainWindow(QMainWindow):
 
     
     def update_delete_button(self) -> None:
-        """Enable deletion only when a project is selected."""
+        """Enable project actions only when a project is selected."""
         selected = self.project_table.selectedItems()
 
         self.delete_button.setEnabled(bool(selected))
+        self.edit_button.setEnabled(bool(selected))
+
+    def filter_projects(self, text: str) -> None:
+        """
+        Filter visible projects by name, species, or strain.
+
+        Matching is case-insensitive and does not change SQLite data.
+        """
+        search_text = text.strip().casefold()
+
+        for row in range(self.project_table.rowCount()):
+            searchable_values = []
+
+            # Search only the three descriptive columns.
+            for column in (0, 1, 2):
+                item = self.project_table.item(row, column)
+
+                if item is not None:
+                    searchable_values.append(item.text().casefold())
+
+            matches = any(
+                search_text in value
+                for value in searchable_values
+            )
+
+            self.project_table.setRowHidden(row, not matches)
+
+
+    def edit_project(self) -> None:
+        """Edit the selected project without changing its database ID."""
+
+        row = self.project_table.currentRow()
+
+        if row < 0:
+            return
+
+        item = self.project_table.item(row, 0)
+
+        if item is None:
+            return
+
+        project_id = item.data(Qt.ItemDataRole.UserRole)
+
+        project_data = get_project(project_id)
+
+        if project_data is None:
+            QMessageBox.warning(
+                self,
+                "Project Not Found",
+                "The selected project no longer exists.",
+            )
+            self.load_projects()
+            return
+
+        dialog = ProjectDialog(self, project_data=project_data)
+
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+
+        data = dialog.get_data()
+
+        try:
+            updated = update_project(
+                project_id=project_id,
+                **data,
+            )
+
+        except Exception as error:
+            QMessageBox.critical(
+                self,
+                "Unable to Update Project",
+                f"Could not update the project:\n{error}",
+            )
+            return
+
+        if not updated:
+            QMessageBox.warning(
+                self,
+                "Project Not Found",
+                "The project no longer exists.",
+            )
+
+        self.load_projects()
+
+
+    def backup_data(self) -> None:
+        """Let the user choose a destination for a complete backup."""
+
+        try:
+            backup_directory = require_backup_directory()
+
+        except FileNotFoundError:
+            QMessageBox.information(
+                self,
+                "Choose Backup Location",
+                (
+                    "Your configured backup directory is unavailable.\n\n"
+                    "Please choose a new backup location."
+                ),
+            )
+
+            directory = QFileDialog.getExistingDirectory(
+                self,
+                "Choose MycoHelper Backup Directory",
+                str(Path.home()),
+            )
+
+            if not directory:
+                return
+
+            backup_directory = Path(directory)
+
+            # Remember the selected location for future backups.
+            settings = load_settings()
+            settings["backup_directory"] = str(backup_directory)
+            save_settings(settings)
+
+        except Exception as error:
+            QMessageBox.critical(
+                self,
+                "Backup Location Error",
+                str(error),
+            )
+            return
+
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+
+        suggested_name = (
+            backup_directory / f"MycoHelper_Backup_{timestamp}.zip"
+        )
+
+        filename, _ = QFileDialog.getSaveFileName(
+            self,
+            "Backup MycoHelper",
+            str(suggested_name),
+            "ZIP Archives (*.zip)",
+        )
+
+        if not filename:
+            return
+
+        destination = Path(filename)
+
+        if destination.suffix.lower() != ".zip":
+            destination = destination.with_suffix(".zip")
+
+        try:
+            create_backup(destination)
+
+        except Exception as error:
+            QMessageBox.critical(
+                self,
+                "Backup Failed",
+                f"Could not create backup:\n{error}",
+            )
+            return
+
+        QMessageBox.information(
+            self,
+            "Backup Complete",
+            f"MycoHelper backup saved to:\n{destination}",
+        )
+
+
+    def restore_data(self) -> None:
+        """
+        Validate and restore a backup after explicit confirmation.
+
+        Close the application after a successful restore so that
+        all views are rebuilt from the restored database.
+        """
+        filename, _ = QFileDialog.getOpenFileName(
+            self,
+            "Select MycoHelper Backup",
+            "",
+            "ZIP Archives (*.zip)",
+        )
+
+        if not filename:
+            return
+
+        backup_path = Path(filename)
+
+        try:
+            summary = validate_backup(backup_path)
+
+        except Exception as error:
+            QMessageBox.critical(
+                self,
+                "Invalid Backup",
+                f"Could not validate the backup:\n{error}",
+            )
+            return
+
+        confirmation = QMessageBox.warning(
+            self,
+            "Confirm Restore",
+            (
+                "Restore this MycoHelper backup?\n\n"
+                f"Projects: {summary['projects']}\n"
+                f"Events: {summary['events']}\n"
+                f"Photographs: {summary['photos']}\n\n"
+                "Your current data will be replaced.\n"
+                "A safety backup will be created first.\n\n"
+                "Close any other running MycoHelper instances before continuing."
+            ),
+            QMessageBox.StandardButton.Yes
+            | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+
+        if confirmation != QMessageBox.StandardButton.Yes:
+            return
+
+        try:
+            recovery_backup = restore_backup(backup_path)
+
+        except Exception as error:
+            QMessageBox.critical(
+                self,
+                "Restore Failed",
+                (
+                    f"Could not restore the backup:\n{error}\n\n"
+                    "Check the MycoHelper data and safety-backup "
+                    "directories before attempting another restore."
+                ),
+            )
+            return
+
+        QMessageBox.information(
+            self,
+            "Restore Complete",
+            (
+                "The backup has been restored successfully.\n\n"
+                f"Recovery backup:\n{recovery_backup}\n\n"
+                "MycoHelper will now close.\n"
+                "Restart it to load the restored data."
+            ),
+        )
+
+        self.close()
+
+
+    def open_settings(self) -> None:
+        """Open the application preferences dialog."""
+        dialog = SettingsDialog(self)
+        dialog.exec()

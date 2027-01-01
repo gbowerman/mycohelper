@@ -3,11 +3,13 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QHBoxLayout,
     QDialog,
+    QHeaderView,
     QLabel,
     QGroupBox,
     QMessageBox,
     QPushButton,
     QScrollArea,
+    QSplitter,
     QTableWidgetItem,
     QTableWidget,
     QTableWidgetItem,
@@ -28,6 +30,7 @@ from ui.harvest_dialog import HarvestDialog
 from ui.drying_dialog import DryingDialog
 from ui.event_details import EventDetailsDialog
 from ui.photo_viewer import PhotoViewerDialog
+from ui.edit_event_dialog import EditEventDialog
 
 from event_repository import (
     add_break_and_shake,
@@ -36,7 +39,11 @@ from event_repository import (
     add_harvest,
     add_drying,
     delete_event,
-    get_events
+    get_events,
+    get_event,
+    update_event,
+    update_event_measurement,
+    update_event_details as save_event_details
 )
 
 from cultivation_repository import (
@@ -128,7 +135,6 @@ class ProjectDetailsDialog(QDialog):
 
                 self.events_table.setItem(row, column, item)
 
-        self.events_table.resizeColumnsToContents()
 
     def update_remove_buttons(self) -> None:
         """Enable removal buttons only when a row is selected."""
@@ -148,7 +154,7 @@ class ProjectDetailsDialog(QDialog):
         self.project_id = project_id
 
         self.setWindowTitle(f"MycoHelper - {project_name}")
-        self.resize(650, 500)
+        self.resize(1000, 700)
 
         layout = QVBoxLayout(self)
         self.tabs = QTabWidget()
@@ -171,6 +177,18 @@ class ProjectDetailsDialog(QDialog):
             ["Date", "Event", "Jar", "Box", "Details"]
         )
 
+        header = self.events_table.horizontalHeader()
+
+        header.setSectionResizeMode(
+            QHeaderView.ResizeMode.Interactive
+        )
+
+        # Give the Details column the remaining available width.
+        header.setSectionResizeMode(
+            4,
+            QHeaderView.ResizeMode.Stretch
+        )
+
         self.events_table.setEditTriggers(
             QTableWidget.EditTrigger.NoEditTriggers
         )
@@ -183,7 +201,10 @@ class ProjectDetailsDialog(QDialog):
             self.open_event_details
         )
 
-        events_layout.addWidget(self.events_table)
+        # Allow the user to resize the timeline and event details independently.
+        self.events_splitter = QSplitter(Qt.Orientation.Vertical)
+
+        self.events_splitter.addWidget(self.events_table)
 
        # Display the selected event's notes and photographs below the timeline.
         details_group = QGroupBox("Selected Event")
@@ -206,7 +227,12 @@ class ProjectDetailsDialog(QDialog):
         self.photo_scroll.setWidget(self.photo_container)
         details_layout.addWidget(self.photo_scroll)
 
-        events_layout.addWidget(details_group) 
+        self.events_splitter.addWidget(details_group)
+
+        self.events_splitter.setStretchFactor(0, 3)
+        self.events_splitter.setStretchFactor(1, 2)
+
+        events_layout.addWidget(self.events_splitter)
 
         self.events_table.itemSelectionChanged.connect(
             self.update_event_details
@@ -256,6 +282,15 @@ class ProjectDetailsDialog(QDialog):
 
         self.delete_event_button.clicked.connect(
             self.delete_selected_event
+        )
+
+        self.edit_event_button = QPushButton("Edit Event")
+        self.edit_event_button.setEnabled(False)
+
+        events_layout.addWidget(self.edit_event_button)
+
+        self.edit_event_button.clicked.connect(
+            self.edit_selected_event
         )
 
         self.events_table.itemSelectionChanged.connect(
@@ -680,10 +715,12 @@ class ProjectDetailsDialog(QDialog):
 
 
     def update_delete_event_button(self) -> None:
-        """Enable deletion only when an event is selected."""
-        self.delete_event_button.setEnabled(
-            bool(self.events_table.selectedItems())
-        )
+        """Enable event actions only when an event is selected."""
+
+        selected = bool(self.events_table.selectedItems())
+
+        self.delete_event_button.setEnabled(selected)
+        self.edit_event_button.setEnabled(selected)
 
 
     def delete_selected_event(self) -> None:
@@ -920,3 +957,65 @@ class ProjectDetailsDialog(QDialog):
             self.project_photo_layout.addWidget(thumbnail)
 
         self.project_photo_layout.addStretch()
+
+
+    def edit_selected_event(self) -> None:
+        """Edit the selected event's date and notes."""
+
+        row = self.events_table.currentRow()
+
+        if row < 0:
+            return
+
+        item = self.events_table.item(row, 0)
+
+        if item is None:
+            return
+
+        event_id = item.data(Qt.ItemDataRole.UserRole)
+
+        event_data = get_event(event_id)
+
+        if event_data is None:
+            QMessageBox.warning(
+                self,
+                "Event Not Found",
+                "The selected event no longer exists.",
+            )
+            self.load_events()
+            return
+
+        dialog = EditEventDialog(event_data, self)
+
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+
+        data = dialog.get_data()
+
+        try:
+            updated = save_event_details(
+                event_id=event_id,
+                event_date=data["event_date"],
+                notes=data["notes"],
+                measurement=data.get("measurement"),
+                jar_id=data.get("jar_id"),
+                box_id=data.get("box_id"),
+            )
+
+        except Exception as error:
+            QMessageBox.critical(
+                self,
+                "Unable to Update Event",
+                f"Could not update the event:\n{error}",
+            )
+            return
+
+        if not updated:
+            QMessageBox.warning(
+                self,
+                "Event Not Found",
+                "The event no longer exists.",
+            )
+
+        self.load_events()
+        self.update_event_details()

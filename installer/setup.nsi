@@ -1,5 +1,12 @@
-Name "Mycology Helper"
+!define APP_VERSION "0.1.0"
+
+Name "Mycology Helper ${APP_VERSION}"
 OutFile "MycoHelperSetup.exe"
+
+VIProductVersion "0.1.0.0"
+VIAddVersionKey "ProductName" "MycoHelper"
+VIAddVersionKey "ProductVersion" "${APP_VERSION}"
+VIAddVersionKey "FileDescription" "MycoHelper Installer"
 
 ; Install binaries separately from user data, which lives under
 ; $LOCALAPPDATA\MycoHelper\data and must survive uninstall/reinstall.
@@ -25,6 +32,7 @@ Section "Install"
 
     ; Register a per-user uninstall entry and its application icon.
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\MycoHelper" "DisplayName" "Myco Helper"
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\MycoHelper" "DisplayVersion" "${APP_VERSION}"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\MycoHelper" "UninstallString" "$\"$INSTDIR\Uninstall.exe$\""
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\MycoHelper" "DisplayIcon" "$INSTDIR\MycoHelper.exe"
 SectionEnd

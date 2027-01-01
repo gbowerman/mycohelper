@@ -20,6 +20,8 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QDialog
 
+from version import APP_NAME, APP_VERSION
+
 from project_repository import (
     create_project,
     get_projects,
@@ -47,7 +49,7 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
 
-        self.setWindowTitle("MycoHelper")
+        self.setWindowTitle(f"{APP_NAME} {APP_VERSION}")
         self.resize(800, 500)
 
         self.create_menu()

@@ -122,6 +122,138 @@ QMenu::item:selected { background-color: #D0E1ED; }
 """
 
 
-def apply_theme(app) -> None:
-    """Apply MycoHelper's shared storm-blue appearance to the application."""
-    app.setStyleSheet(LIGHT_STYLESHEET)
+DARK_STYLESHEET = """
+QWidget {
+    background-color: #192633;
+    color: #E1EAF2;
+    font-size: 10pt;
+    font-family: "Segoe UI", "Arial", sans-serif;
+}
+QDialog, QMainWindow {
+    background-color: #192633;
+}
+QGroupBox {
+    border: 1px solid #455B6E;
+    border-radius: 6px;
+    margin-top: 12px;
+    padding-top: 10px;
+    font-weight: 600;
+}
+QGroupBox::title {
+    subcontrol-origin: margin;
+    left: 10px;
+    padding: 0 4px;
+}
+QTabWidget::pane {
+    border: 1px solid #455B6E;
+    background-color: #243646;
+}
+QTabBar::tab {
+    background: #30485B;
+    border: 1px solid #455B6E;
+    padding: 7px 14px;
+}
+QTabBar::tab:selected {
+    background: #243646;
+    border-bottom-color: #243646;
+    color: #8EB9D8;
+}
+QTableWidget, QListWidget, QLineEdit, QTextEdit, QPlainTextEdit,
+QComboBox, QDateEdit, QSpinBox, QDoubleSpinBox {
+    background-color: #243646;
+    color: #E1EAF2;
+    border: 1px solid #455B6E;
+    border-radius: 3px;
+    selection-background-color: #3F6684;
+    selection-color: #FFFFFF;
+}
+QTableWidget, QListWidget {
+    alternate-background-color: #223342;
+    gridline-color: #344A5D;
+    outline: none;
+}
+QTableWidget::item, QListWidget::item {
+    padding: 4px 6px;
+}
+QTableWidget::item:selected, QListWidget::item:selected {
+    background-color: #3F6684;
+    color: #FFFFFF;
+}
+QTableWidget::item:focus, QListWidget::item:focus {
+    border: 1px solid #8EB9D8;
+}
+QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus,
+QComboBox:focus, QDateEdit:focus, QSpinBox:focus,
+QDoubleSpinBox:focus {
+    border: 1px solid #8EB9D8;
+}
+QLabel { background-color: transparent; }
+QHeaderView::section {
+    background-color: #30485B;
+    color: #E1EAF2;
+    border: 0;
+    border-right: 1px solid #455B6E;
+    border-bottom: 1px solid #455B6E;
+    padding: 7px 6px;
+    font-weight: 600;
+}
+QPushButton {
+    color: #E1EAF2;
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+                                stop:0 #243646, stop:0.45 #3B5366,
+                                stop:1 #2B4154);
+    border: 1px solid #65839B;
+    border-bottom: 2px solid #45667F;
+    border-radius: 6px;
+    padding: 6px 12px;
+    min-height: 20px;
+}
+QPushButton:hover {
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+                                stop:0 #243646, stop:1 #46647B);
+    border-color: #9AC2DE;
+}
+QPushButton:pressed {
+    background: #385A73;
+    border: 1px solid #9AC2DE;
+    padding-top: 7px;
+    padding-bottom: 5px;
+}
+QPushButton:focus { border-color: #8EB9D8; }
+QPushButton:disabled {
+    color: #8D9EAB;
+    background: #283846;
+    border: 1px solid #455B6E;
+}
+QPushButton[destructive="true"] {
+    color: #F0C8CD;
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+                                stop:0 #243646, stop:1 #61424B);
+    border: 1px solid #A87984;
+    border-bottom: 2px solid #885E68;
+}
+QPushButton[destructive="true"]:hover { background: #75505A; }
+QPushButton[destructive="true"]:pressed { background: #5C3B44; }
+QPushButton[destructive="true"]:disabled {
+    color: #A6A0A2;
+    background: #283846;
+    border: 1px solid #455B6E;
+}
+QMenuBar, QMenu { background-color: #192633; color: #E1EAF2; }
+QMenu::item:selected { background-color: #46647B; }
+"""
+
+
+def apply_theme(app, mode: str = "system") -> None:
+    """Apply light, dark, or system-selected storm-blue styling."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QGuiApplication
+
+    if mode not in ("system", "light", "dark"):
+        raise ValueError(f"Unknown theme mode: {mode}")
+    if mode == "system":
+        mode = (
+            "dark" if QGuiApplication.styleHints().colorScheme()
+            == Qt.ColorScheme.Dark else "light"
+        )
+    app.setStyleSheet(DARK_STYLESHEET if mode == "dark" else LIGHT_STYLESHEET)

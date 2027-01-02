@@ -7,13 +7,6 @@ Current release: v0.1.0
 
 ![MycoHelper main window showing mushroom cultivation projects](docs/images/MycoHelper-Screenshot-0-1-0.png)
 
-### Technology
-- Python 3.13
-- PySide6
-- SQLite
-- PyInstaller
-- NSIS
-
 ### Install on Windows
 
 1. Open the [Releases page](../../releases) and choose the most recent.
@@ -23,6 +16,14 @@ Current release: v0.1.0
 MycoHelper stores cultivation records and photographs in your local application-data folder, separately from the installed program. Use **File → Settings** to choose a backup folder, and **File → Backup** to create a backup ZIP. Keep an independent copy of important backups.
 
 **Release status:** v0.1.0 is a dev release intended for personal use and testing. This version runs on Windows. I hope to extend future versions to other platforms.
+
+### Technology
+- Python 3.13
+- PySide6
+- SQLite
+- PyInstaller
+- NSIS
+
 
 ### Run from source
 

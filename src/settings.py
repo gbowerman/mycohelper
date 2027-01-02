@@ -38,6 +38,7 @@ def load_settings() -> dict:
 
     defaults = {
         "backup_directory": str(get_default_backup_directory()),
+        "theme": "system",
     }
 
     if not settings_path.exists():

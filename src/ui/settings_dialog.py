@@ -1,4 +1,5 @@
 from pathlib import Path
+from ui.theme import apply_theme
 
 from PySide6.QtWidgets import (
     QDialog,
@@ -6,6 +7,8 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QFormLayout,
     QLineEdit,
+    QComboBox,
+    QApplication,
     QPushButton,
     QFileDialog,
     QDialogButtonBox,
@@ -45,6 +48,14 @@ class SettingsDialog(QDialog):
 
         form.addRow("Backup location:", backup_layout)
 
+        self.theme_choice = QComboBox()
+        self.theme_choice.addItem("System (default)", "system")
+        self.theme_choice.addItem("Light", "light")
+        self.theme_choice.addItem("Dark", "dark")
+        saved_theme = load_settings().get("theme", "system")
+        index = self.theme_choice.findData(saved_theme)
+        self.theme_choice.setCurrentIndex(index if index >= 0 else 0)
+        form.addRow("Appearance:", self.theme_choice)
         layout.addLayout(form)
 
         buttons = QDialogButtonBox(
@@ -97,7 +108,9 @@ class SettingsDialog(QDialog):
         try:
             settings = load_settings()
             settings["backup_directory"] = str(directory)
+            settings["theme"] = self.theme_choice.currentData()
             save_settings(settings)
+            apply_theme(QApplication.instance(), settings["theme"])
 
         except Exception as error:
             QMessageBox.critical(

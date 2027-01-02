@@ -5,6 +5,7 @@ QWidget {
     background-color: #F1F5F8;
     color: #273747;
     font-size: 10pt;
+    font-family: "Segoe UI", "Arial", sans-serif;
 }
 QDialog, QMainWindow {
     background-color: #F1F5F8;
@@ -44,13 +45,35 @@ QComboBox, QDateEdit, QSpinBox, QDoubleSpinBox {
     selection-background-color: #6C8FA9;
     selection-color: #FFFFFF;
 }
+QTableWidget, QListWidget {
+    alternate-background-color: #F1F6FA;
+    gridline-color: #E1EAF1;
+    outline: none;
+}
+QTableWidget::item, QListWidget::item {
+    padding: 4px 6px;
+}
+QTableWidget::item:selected, QListWidget::item:selected {
+    background-color: #6C8FA9;
+    color: #FFFFFF;
+}
+QTableWidget::item:focus, QListWidget::item:focus {
+    border: 1px solid #426987;
+}
+QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus,
+QComboBox:focus, QDateEdit:focus, QSpinBox:focus,
+QDoubleSpinBox:focus {
+    border: 1px solid #426987;
+}
+QLabel { background-color: transparent; }
 QHeaderView::section {
     background-color: #DFE9F1;
     color: #273747;
     border: 0;
     border-right: 1px solid #CAD6E0;
     border-bottom: 1px solid #CAD6E0;
-    padding: 5px;
+    padding: 7px 6px;
+    font-weight: 600;
 }
 QPushButton {
     color: #273747;

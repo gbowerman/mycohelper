@@ -84,6 +84,77 @@ def get_photos(event_id: int) -> list[tuple]:
         connection.close()
 
 
+def _managed_photo_path(event_id: int, relative_path: str) -> Path:
+    """Resolve only photographs inside the specified event directory."""
+    root = get_photos_directory().resolve()
+    event_dir = (root / str(event_id)).resolve()
+    path = (root / relative_path).resolve()
+    if not path.is_relative_to(event_dir) or path == event_dir:
+        raise ValueError("Photograph path is outside the event directory.")
+    return path
+
+
+def change_photo(photo_id: int, source_path: str) -> None:
+    """Replace a managed photograph while retaining its database identity."""
+    source = Path(source_path)
+    if not source.is_file():
+        raise FileNotFoundError(source)
+    connection = get_connection()
+    replacement = None
+    try:
+        row = connection.execute(
+            "SELECT event_id, file_path FROM photos WHERE id = ?", (photo_id,)
+        ).fetchone()
+        if row is None:
+            raise ValueError("Photograph not found.")
+        event_id, old_relative = row
+        old_path = _managed_photo_path(event_id, old_relative)
+        replacement = old_path.parent / f"{uuid.uuid4().hex}{source.suffix.lower()}"
+        shutil.copy2(source, replacement)
+        relative = str(replacement.relative_to(get_photos_directory()))
+        connection.execute(
+            "UPDATE photos SET file_path = ? WHERE id = ?", (relative, photo_id)
+        )
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        if replacement is not None:
+            replacement.unlink(missing_ok=True)
+        raise
+    finally:
+        connection.close()
+    # A cleanup failure leaves an unreferenced file, not a broken reference.
+    try:
+        old_path.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def remove_photo(photo_id: int) -> None:
+    """Remove one photo record and its managed file."""
+    connection = get_connection()
+    try:
+        row = connection.execute(
+            "SELECT event_id, file_path FROM photos WHERE id = ?", (photo_id,)
+        ).fetchone()
+        if row is None:
+            raise ValueError("Photograph not found.")
+        event_id, relative = row
+        path = _managed_photo_path(event_id, relative)
+        # The managed file is retained if the database operation fails.
+        connection.execute("DELETE FROM photos WHERE id = ?", (photo_id,))
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
 def delete_event_photos(event_id: int) -> None:
     """
     Remove the managed photograph directory for a deleted event.

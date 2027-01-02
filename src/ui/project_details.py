@@ -238,22 +238,33 @@ class ProjectDetailsDialog(QDialog):
             self.update_event_details
         )
 
+        # Keep event actions together in a compact, horizontally scrollable row.
+        toolbar_scroll = QScrollArea()
+        toolbar_scroll.setWidgetResizable(True)
+        toolbar_scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        toolbar_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        toolbar_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        toolbar_container = QWidget()
+        event_toolbar = QHBoxLayout(toolbar_container)
+        event_toolbar.setContentsMargins(0, 0, 0, 0)
+        event_toolbar.setSpacing(6)
+
         self.add_break_and_shake_button = QPushButton("Add Break && Shake")
 
-        events_layout.addWidget(self.add_break_and_shake_button)
+        event_toolbar.addWidget(self.add_break_and_shake_button)
 
         self.add_break_and_shake_button.clicked.connect(
             self.create_break_and_shake
         )
         self.add_spawn_to_bulk_button = QPushButton("Add Spawn to Bulk")
-        events_layout.addWidget(self.add_spawn_to_bulk_button)
+        event_toolbar.addWidget(self.add_spawn_to_bulk_button)
 
         self.add_spawn_to_bulk_button.clicked.connect(
             self.create_spawn_to_bulk
         )
         self.add_fruiting_button = QPushButton("Start Fruiting")
 
-        events_layout.addWidget(self.add_fruiting_button)
+        event_toolbar.addWidget(self.add_fruiting_button)
 
         self.add_fruiting_button.clicked.connect(
             self.create_fruiting_conditions
@@ -261,7 +272,7 @@ class ProjectDetailsDialog(QDialog):
 
         self.add_harvest_button = QPushButton("Record Harvest")
 
-        events_layout.addWidget(self.add_harvest_button)
+        event_toolbar.addWidget(self.add_harvest_button)
 
         self.add_harvest_button.clicked.connect(
             self.create_harvest
@@ -269,7 +280,7 @@ class ProjectDetailsDialog(QDialog):
 
         self.add_drying_button = QPushButton("Record Drying")
 
-        events_layout.addWidget(self.add_drying_button)
+        event_toolbar.addWidget(self.add_drying_button)
 
         self.add_drying_button.clicked.connect(
             self.create_drying
@@ -278,7 +289,7 @@ class ProjectDetailsDialog(QDialog):
         self.delete_event_button = QPushButton("Delete Event")
         self.delete_event_button.setEnabled(False)
 
-        events_layout.addWidget(self.delete_event_button)
+        event_toolbar.addWidget(self.delete_event_button)
 
         self.delete_event_button.clicked.connect(
             self.delete_selected_event
@@ -287,11 +298,16 @@ class ProjectDetailsDialog(QDialog):
         self.edit_event_button = QPushButton("Edit Event")
         self.edit_event_button.setEnabled(False)
 
-        events_layout.addWidget(self.edit_event_button)
+        event_toolbar.addWidget(self.edit_event_button)
 
         self.edit_event_button.clicked.connect(
             self.edit_selected_event
         )
+
+        event_toolbar.addStretch()
+        toolbar_scroll.setWidget(toolbar_container)
+        toolbar_scroll.setFixedHeight(toolbar_container.sizeHint().height() + 24)
+        events_layout.addWidget(toolbar_scroll)
 
         self.events_table.itemSelectionChanged.connect(
             self.update_delete_event_button

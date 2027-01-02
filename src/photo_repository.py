@@ -123,11 +123,13 @@ def change_photo(photo_id: int, source_path: str) -> None:
         raise
     finally:
         connection.close()
-    # A cleanup failure leaves an unreferenced file, not a broken reference.
+    # The replacement is committed; report any leftover original explicitly.
     try:
         old_path.unlink(missing_ok=True)
-    except OSError:
-        pass
+    except OSError as error:
+        raise RuntimeError(
+            f"Photograph changed, but the old file could not be removed: {old_path}"
+        ) from error
 
 
 def remove_photo(photo_id: int) -> None:
@@ -151,8 +153,10 @@ def remove_photo(photo_id: int) -> None:
         connection.close()
     try:
         path.unlink(missing_ok=True)
-    except OSError:
-        pass
+    except OSError as error:
+        raise RuntimeError(
+            f"Photograph record removed, but its file could not be removed: {path}"
+        ) from error
 
 
 def delete_event_photos(event_id: int) -> None:

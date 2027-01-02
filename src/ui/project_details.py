@@ -339,14 +339,18 @@ class ProjectDetailsDialog(QDialog):
         )
 
         jars_layout.addWidget(self.jars_table)
+        jar_actions = QHBoxLayout()
+        jar_actions.setSpacing(6)
         self.add_jar_button = QPushButton("Add Jar")
-        jars_layout.addWidget(self.add_jar_button)
+        jar_actions.addWidget(self.add_jar_button)
 
         self.add_jar_button.clicked.connect(self.create_jar)
         self.remove_jar_button = QPushButton("Remove Jar")
         self.remove_jar_button.setEnabled(False)
 
-        jars_layout.addWidget(self.remove_jar_button)
+        jar_actions.addWidget(self.remove_jar_button)
+        jar_actions.addStretch()
+        jars_layout.addLayout(jar_actions)
 
         self.remove_jar_button.clicked.connect(self.delete_jar)
 
@@ -372,15 +376,19 @@ class ProjectDetailsDialog(QDialog):
         )
 
         boxes_layout.addWidget(self.boxes_table)
+        box_actions = QHBoxLayout()
+        box_actions.setSpacing(6)
         self.add_box_button = QPushButton("Add Box")
-        boxes_layout.addWidget(self.add_box_button)
+        box_actions.addWidget(self.add_box_button)
 
         self.add_box_button.clicked.connect(self.create_box)
 
         self.remove_box_button = QPushButton("Remove Box")
         self.remove_box_button.setEnabled(False)
 
-        boxes_layout.addWidget(self.remove_box_button)
+        box_actions.addWidget(self.remove_box_button)
+        box_actions.addStretch()
+        boxes_layout.addLayout(box_actions)
 
         self.jars_table.itemSelectionChanged.connect(
             self.update_remove_buttons

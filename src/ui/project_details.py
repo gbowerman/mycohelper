@@ -238,7 +238,7 @@ class ProjectDetailsDialog(QDialog):
             self.update_event_details
         )
 
-        self.add_break_and_shake_button = QPushButton("Add Break & Shake")
+        self.add_break_and_shake_button = QPushButton("Add Break && Shake")
 
         events_layout.addWidget(self.add_break_and_shake_button)
 

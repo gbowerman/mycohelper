@@ -162,11 +162,13 @@ class ProjectDetailsDialog(QDialog):
 
         overview_tab = QWidget()
         overview_layout = QVBoxLayout(overview_tab)
+        overview_layout.setSpacing(10)
 
         self.tabs.addTab(overview_tab, "Overview")
 
         events_tab = QWidget()
         events_layout = QVBoxLayout(events_tab)
+        events_layout.setSpacing(10)
 
         self.events_table = QTableWidget(0, 5)
         # Hide row numbers because they are display positions, not event IDs.
@@ -240,7 +242,7 @@ class ProjectDetailsDialog(QDialog):
 
         # Keep event actions together in a compact, horizontally scrollable row.
         toolbar_scroll = QScrollArea()
-        toolbar_scroll.setWidgetResizable(True)
+        toolbar_scroll.setWidgetResizable(False)
         toolbar_scroll.setFrameShape(QScrollArea.Shape.NoFrame)
         toolbar_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         toolbar_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
@@ -305,8 +307,20 @@ class ProjectDetailsDialog(QDialog):
         )
 
         event_toolbar.addStretch()
+        for button in (
+            self.add_break_and_shake_button,
+            self.add_spawn_to_bulk_button,
+            self.add_fruiting_button,
+            self.add_harvest_button,
+            self.add_drying_button,
+            self.edit_event_button,
+            self.delete_event_button,
+        ):
+            button.setMinimumHeight(32)
+
+        toolbar_container.adjustSize()
         toolbar_scroll.setWidget(toolbar_container)
-        toolbar_scroll.setFixedHeight(toolbar_container.sizeHint().height() + 24)
+        toolbar_scroll.setFixedHeight(toolbar_container.sizeHint().height() + 22)
         events_layout.addWidget(toolbar_scroll)
 
         self.events_table.itemSelectionChanged.connect(
@@ -340,7 +354,7 @@ class ProjectDetailsDialog(QDialog):
 
         jars_layout.addWidget(self.jars_table)
         jar_actions = QHBoxLayout()
-        jar_actions.setSpacing(6)
+        jar_actions.setSpacing(8)
         self.add_jar_button = QPushButton("Add Jar")
         jar_actions.addWidget(self.add_jar_button)
 
@@ -377,7 +391,7 @@ class ProjectDetailsDialog(QDialog):
 
         boxes_layout.addWidget(self.boxes_table)
         box_actions = QHBoxLayout()
-        box_actions.setSpacing(6)
+        box_actions.setSpacing(8)
         self.add_box_button = QPushButton("Add Box")
         box_actions.addWidget(self.add_box_button)
 

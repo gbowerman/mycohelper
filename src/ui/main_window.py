@@ -117,17 +117,17 @@ class MainWindow(QMainWindow):
             ["Project", "Species", "Strain", "Started"]
         )
 
-       # Let the project name use extra horizontal space.
+        # Let the project name use extra horizontal space.
         header = self.project_table.horizontalHeader()
 
         header.setSectionResizeMode(
-            QHeaderView.ResizeMode.Interactive
+                QHeaderView.ResizeMode.Interactive
         )
 
-        header.setSectionResizeMode(
-            0,
-            QHeaderView.ResizeMode.Stretch
-        ) 
+        header.resizeSection(0, 300)
+        header.resizeSection(1, 150)
+        header.resizeSection(2, 150)
+        header.resizeSection(3, 120)
 
         self.project_table.setSelectionBehavior(
             QTableWidget.SelectionBehavior.SelectRows

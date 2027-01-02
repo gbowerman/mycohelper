@@ -3,9 +3,9 @@
 MycoHelper is a desktop app for tracking mushroom grow projects, from initial cultures and inoculation through fruiting and harvest.  
 Features include colonization and fruiting containers, attaching photos, and reviewing project history.  
 All records are stored locally, with configurable data backup and restore.  
-Current release: v0.1.0  
+Current release: v0.2.0  
 
-![MycoHelper main window showing mushroom cultivation projects](docs/images/MycoHelper-Screenshot-0-1-0.png)
+![MycoHelper main window showing mushroom cultivation projects](docs/images/MycoHelper-Screenshot-0-2-0.png)
 
 ### Install on Windows
 
@@ -15,7 +15,7 @@ Current release: v0.1.0
 
 MycoHelper stores cultivation records and photographs in your local application-data folder, separately from the installed program. Use **File → Settings** to choose a backup folder, and **File → Backup** to create a backup ZIP. Keep an independent copy of important backups.
 
-**Release status:** v0.1.0 is a dev release intended for personal use and testing. This version runs on Windows. I hope to extend future versions to other platforms.
+**Release status:** v0.2.0 is a dev release intended for personal use and testing. This version runs on Windows. I plan to extend future versions to other platforms.
 
 ### Technology
 - Python 3.13

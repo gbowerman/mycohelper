@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QSplitter,
     QTableWidgetItem,
     QTableWidget,
@@ -23,6 +24,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, QEvent
 from PySide6.QtGui import QPixmap
 
+from ui.icons import set_action_icon
 from ui.break_and_shake_dialog import BreakAndShakeDialog
 from ui.spawn_to_bulk_dialog import SpawnToBulkDialog
 from ui.fruiting_dialog import FruitingDialog
@@ -162,11 +164,13 @@ class ProjectDetailsDialog(QDialog):
 
         overview_tab = QWidget()
         overview_layout = QVBoxLayout(overview_tab)
+        overview_layout.setSpacing(10)
 
         self.tabs.addTab(overview_tab, "Overview")
 
         events_tab = QWidget()
         events_layout = QVBoxLayout(events_tab)
+        events_layout.setSpacing(10)
 
         self.events_table = QTableWidget(0, 5)
         # Hide row numbers because they are display positions, not event IDs.
@@ -238,22 +242,33 @@ class ProjectDetailsDialog(QDialog):
             self.update_event_details
         )
 
-        self.add_break_and_shake_button = QPushButton("Add Break & Shake")
+        # Keep event actions together in a compact, horizontally scrollable row.
+        toolbar_scroll = QScrollArea()
+        toolbar_scroll.setWidgetResizable(False)
+        toolbar_scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        toolbar_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        toolbar_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        toolbar_container = QWidget()
+        event_toolbar = QHBoxLayout(toolbar_container)
+        event_toolbar.setContentsMargins(0, 0, 0, 0)
+        event_toolbar.setSpacing(6)
 
-        events_layout.addWidget(self.add_break_and_shake_button)
+        self.add_break_and_shake_button = QPushButton("Add Break && Shake")
+
+        event_toolbar.addWidget(self.add_break_and_shake_button)
 
         self.add_break_and_shake_button.clicked.connect(
             self.create_break_and_shake
         )
         self.add_spawn_to_bulk_button = QPushButton("Add Spawn to Bulk")
-        events_layout.addWidget(self.add_spawn_to_bulk_button)
+        event_toolbar.addWidget(self.add_spawn_to_bulk_button)
 
         self.add_spawn_to_bulk_button.clicked.connect(
             self.create_spawn_to_bulk
         )
         self.add_fruiting_button = QPushButton("Start Fruiting")
 
-        events_layout.addWidget(self.add_fruiting_button)
+        event_toolbar.addWidget(self.add_fruiting_button)
 
         self.add_fruiting_button.clicked.connect(
             self.create_fruiting_conditions
@@ -261,7 +276,7 @@ class ProjectDetailsDialog(QDialog):
 
         self.add_harvest_button = QPushButton("Record Harvest")
 
-        events_layout.addWidget(self.add_harvest_button)
+        event_toolbar.addWidget(self.add_harvest_button)
 
         self.add_harvest_button.clicked.connect(
             self.create_harvest
@@ -269,7 +284,7 @@ class ProjectDetailsDialog(QDialog):
 
         self.add_drying_button = QPushButton("Record Drying")
 
-        events_layout.addWidget(self.add_drying_button)
+        event_toolbar.addWidget(self.add_drying_button)
 
         self.add_drying_button.clicked.connect(
             self.create_drying
@@ -278,7 +293,7 @@ class ProjectDetailsDialog(QDialog):
         self.delete_event_button = QPushButton("Delete Event")
         self.delete_event_button.setEnabled(False)
 
-        events_layout.addWidget(self.delete_event_button)
+        event_toolbar.addWidget(self.delete_event_button)
 
         self.delete_event_button.clicked.connect(
             self.delete_selected_event
@@ -287,11 +302,33 @@ class ProjectDetailsDialog(QDialog):
         self.edit_event_button = QPushButton("Edit Event")
         self.edit_event_button.setEnabled(False)
 
-        events_layout.addWidget(self.edit_event_button)
+        event_toolbar.addWidget(self.edit_event_button)
 
         self.edit_event_button.clicked.connect(
             self.edit_selected_event
         )
+
+        event_toolbar.addStretch()
+        for button in (
+            self.add_break_and_shake_button,
+            self.add_spawn_to_bulk_button,
+            self.add_fruiting_button,
+            self.add_harvest_button,
+            self.add_drying_button,
+            self.edit_event_button,
+            self.delete_event_button,
+        ):
+            button.setMinimumHeight(32)
+
+            button.setSizePolicy(
+                QSizePolicy.Policy.Fixed,
+                QSizePolicy.Policy.Fixed,
+            )
+
+        toolbar_container.adjustSize()
+        toolbar_scroll.setWidget(toolbar_container)
+        toolbar_scroll.setFixedHeight(toolbar_container.sizeHint().height() + 22)
+        events_layout.addWidget(toolbar_scroll)
 
         self.events_table.itemSelectionChanged.connect(
             self.update_delete_event_button
@@ -323,14 +360,18 @@ class ProjectDetailsDialog(QDialog):
         )
 
         jars_layout.addWidget(self.jars_table)
+        jar_actions = QHBoxLayout()
+        jar_actions.setSpacing(8)
         self.add_jar_button = QPushButton("Add Jar")
-        jars_layout.addWidget(self.add_jar_button)
+        jar_actions.addWidget(self.add_jar_button)
 
         self.add_jar_button.clicked.connect(self.create_jar)
         self.remove_jar_button = QPushButton("Remove Jar")
         self.remove_jar_button.setEnabled(False)
 
-        jars_layout.addWidget(self.remove_jar_button)
+        jar_actions.addWidget(self.remove_jar_button)
+        jar_actions.addStretch()
+        jars_layout.addLayout(jar_actions)
 
         self.remove_jar_button.clicked.connect(self.delete_jar)
 
@@ -356,15 +397,19 @@ class ProjectDetailsDialog(QDialog):
         )
 
         boxes_layout.addWidget(self.boxes_table)
+        box_actions = QHBoxLayout()
+        box_actions.setSpacing(8)
         self.add_box_button = QPushButton("Add Box")
-        boxes_layout.addWidget(self.add_box_button)
+        box_actions.addWidget(self.add_box_button)
 
         self.add_box_button.clicked.connect(self.create_box)
 
         self.remove_box_button = QPushButton("Remove Box")
         self.remove_box_button.setEnabled(False)
 
-        boxes_layout.addWidget(self.remove_box_button)
+        box_actions.addWidget(self.remove_box_button)
+        box_actions.addStretch()
+        boxes_layout.addLayout(box_actions)
 
         self.jars_table.itemSelectionChanged.connect(
             self.update_remove_buttons
@@ -401,6 +446,26 @@ class ProjectDetailsDialog(QDialog):
         buttons.rejected.connect(self.reject)
 
         layout.addWidget(buttons)
+
+        set_action_icon(self.add_break_and_shake_button, "add")
+        set_action_icon(self.add_spawn_to_bulk_button, "add")
+        set_action_icon(self.add_fruiting_button, "add")
+        set_action_icon(self.add_harvest_button, "add")
+        set_action_icon(self.add_drying_button, "add")
+
+        set_action_icon(self.edit_event_button, "edit")
+        set_action_icon(self.delete_event_button, "delete")
+
+        set_action_icon(self.add_jar_button, "add")
+        set_action_icon(self.remove_jar_button, "delete")
+
+        set_action_icon(self.add_box_button, "add")
+        set_action_icon(self.remove_box_button, "delete")
+
+        # Recalculate the toolbar after adding button icons.
+        event_toolbar.activate()
+        toolbar_container.setMinimumSize(event_toolbar.sizeHint())
+        toolbar_container.adjustSize()
 
         self.load_cultivation_units()
         self.load_events()

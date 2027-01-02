@@ -38,6 +38,7 @@ from backup import (
 )
 
 from settings import load_settings, save_settings
+from ui.icons import set_action_icon
 from ui.project_dialog import ProjectDialog
 from ui.project_details import ProjectDetailsDialog
 from ui.settings_dialog import SettingsDialog
@@ -117,17 +118,17 @@ class MainWindow(QMainWindow):
             ["Project", "Species", "Strain", "Started"]
         )
 
-       # Let the project name use extra horizontal space.
+        # Let the project name use extra horizontal space.
         header = self.project_table.horizontalHeader()
 
         header.setSectionResizeMode(
-            QHeaderView.ResizeMode.Interactive
+                QHeaderView.ResizeMode.Interactive
         )
 
-        header.setSectionResizeMode(
-            0,
-            QHeaderView.ResizeMode.Stretch
-        ) 
+        header.resizeSection(0, 300)
+        header.resizeSection(1, 150)
+        header.resizeSection(2, 150)
+        header.resizeSection(3, 120)
 
         self.project_table.setSelectionBehavior(
             QTableWidget.SelectionBehavior.SelectRows
@@ -153,6 +154,10 @@ class MainWindow(QMainWindow):
         self.edit_button = QPushButton("Edit Project")
         self.edit_button.setEnabled(False)
 
+        set_action_icon(self.new_button, "add")
+        set_action_icon(self.edit_button, "edit")
+        set_action_icon(self.delete_button, "delete")
+
         button_layout.addWidget(self.new_button)
         button_layout.addWidget(self.edit_button)
         button_layout.addWidget(self.delete_button)
@@ -163,10 +168,6 @@ class MainWindow(QMainWindow):
         self.new_button.clicked.connect(self.new_project)
         self.edit_button.clicked.connect(self.edit_project)
         self.delete_button.clicked.connect(self.delete_project)
-        # Connect after the button exists: selection changes update its state.
-        self.project_table.itemSelectionChanged.connect(
-            self.update_delete_button
-        )
 
         self.project_table.cellDoubleClicked.connect(
             self.open_project_details
@@ -205,8 +206,16 @@ class MainWindow(QMainWindow):
                 self.project_table.setItem(row, column, item)
 
         self.project_table.setSortingEnabled(True)
-
         self.filter_projects(self.search_box.text())
+
+        # Select the first visible project after refreshing.
+        self.project_table.clearSelection()
+
+        for row in range(self.project_table.rowCount()):
+            if not self.project_table.isRowHidden(row):
+                self.project_table.selectRow(row)
+                break
+
         self.update_delete_button()
 
     def new_project(self) -> None:
@@ -297,15 +306,21 @@ class MainWindow(QMainWindow):
             )
 
         self.load_projects()
-        self.delete_button.setEnabled(False)
 
     
     def update_delete_button(self) -> None:
-        """Enable project actions only when a project is selected."""
-        selected = self.project_table.selectedItems()
+        """Enable project actions only for a visible selected project."""
+        row = self.project_table.currentRow()
 
-        self.delete_button.setEnabled(bool(selected))
-        self.edit_button.setEnabled(bool(selected))
+        has_selection = (
+            row >= 0
+            and not self.project_table.isRowHidden(row)
+            and bool(self.project_table.selectedItems())
+        )
+
+        self.delete_button.setEnabled(has_selection)
+        self.edit_button.setEnabled(has_selection)
+
 
     def filter_projects(self, text: str) -> None:
         """
@@ -331,6 +346,8 @@ class MainWindow(QMainWindow):
             )
 
             self.project_table.setRowHidden(row, not matches)
+        
+        self.update_delete_button()
 
 
     def edit_project(self) -> None:

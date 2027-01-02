@@ -10,6 +10,8 @@ from ui.main_window import MainWindow
 from settings import get_settings_path
 from restore_journal import get_restore_journal_path, read_restore_journal
 from ui.recovery_dialog import RecoveryDialog
+from ui.theme import apply_theme
+from settings import load_settings
 
 
 def get_icon_path() -> Path:
@@ -33,6 +35,7 @@ def main() -> None:
     """Start MycoHelper, allowing only one running instance."""
 
     app = QApplication(sys.argv)
+    apply_theme(app, load_settings().get("theme", "system"))
 
     # Store the lock outside the database directory so restoring
     # cultivation data cannot remove the lock file.

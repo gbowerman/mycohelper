@@ -163,10 +163,6 @@ class MainWindow(QMainWindow):
         self.new_button.clicked.connect(self.new_project)
         self.edit_button.clicked.connect(self.edit_project)
         self.delete_button.clicked.connect(self.delete_project)
-        # Connect after the button exists: selection changes update its state.
-        self.project_table.itemSelectionChanged.connect(
-            self.update_delete_button
-        )
 
         self.project_table.cellDoubleClicked.connect(
             self.open_project_details
@@ -205,8 +201,16 @@ class MainWindow(QMainWindow):
                 self.project_table.setItem(row, column, item)
 
         self.project_table.setSortingEnabled(True)
-
         self.filter_projects(self.search_box.text())
+
+        # Select the first visible project after refreshing.
+        self.project_table.clearSelection()
+
+        for row in range(self.project_table.rowCount()):
+            if not self.project_table.isRowHidden(row):
+                self.project_table.selectRow(row)
+                break
+
         self.update_delete_button()
 
     def new_project(self) -> None:
@@ -297,15 +301,21 @@ class MainWindow(QMainWindow):
             )
 
         self.load_projects()
-        self.delete_button.setEnabled(False)
 
     
     def update_delete_button(self) -> None:
-        """Enable project actions only when a project is selected."""
-        selected = self.project_table.selectedItems()
+        """Enable project actions only for a visible selected project."""
+        row = self.project_table.currentRow()
 
-        self.delete_button.setEnabled(bool(selected))
-        self.edit_button.setEnabled(bool(selected))
+        has_selection = (
+            row >= 0
+            and not self.project_table.isRowHidden(row)
+            and bool(self.project_table.selectedItems())
+        )
+
+        self.delete_button.setEnabled(has_selection)
+        self.edit_button.setEnabled(has_selection)
+
 
     def filter_projects(self, text: str) -> None:
         """
@@ -331,6 +341,8 @@ class MainWindow(QMainWindow):
             )
 
             self.project_table.setRowHidden(row, not matches)
+        
+        self.update_delete_button()
 
 
     def edit_project(self) -> None:

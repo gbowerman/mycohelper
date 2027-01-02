@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QSplitter,
     QTableWidgetItem,
     QTableWidget,
@@ -23,6 +24,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, QEvent
 from PySide6.QtGui import QPixmap
 
+from ui.icons import set_action_icon
 from ui.break_and_shake_dialog import BreakAndShakeDialog
 from ui.spawn_to_bulk_dialog import SpawnToBulkDialog
 from ui.fruiting_dialog import FruitingDialog
@@ -318,6 +320,11 @@ class ProjectDetailsDialog(QDialog):
         ):
             button.setMinimumHeight(32)
 
+            button.setSizePolicy(
+                QSizePolicy.Policy.Fixed,
+                QSizePolicy.Policy.Fixed,
+            )
+
         toolbar_container.adjustSize()
         toolbar_scroll.setWidget(toolbar_container)
         toolbar_scroll.setFixedHeight(toolbar_container.sizeHint().height() + 22)
@@ -439,6 +446,26 @@ class ProjectDetailsDialog(QDialog):
         buttons.rejected.connect(self.reject)
 
         layout.addWidget(buttons)
+
+        set_action_icon(self.add_break_and_shake_button, "add")
+        set_action_icon(self.add_spawn_to_bulk_button, "add")
+        set_action_icon(self.add_fruiting_button, "add")
+        set_action_icon(self.add_harvest_button, "add")
+        set_action_icon(self.add_drying_button, "add")
+
+        set_action_icon(self.edit_event_button, "edit")
+        set_action_icon(self.delete_event_button, "delete")
+
+        set_action_icon(self.add_jar_button, "add")
+        set_action_icon(self.remove_jar_button, "delete")
+
+        set_action_icon(self.add_box_button, "add")
+        set_action_icon(self.remove_box_button, "delete")
+
+        # Recalculate the toolbar after adding button icons.
+        event_toolbar.activate()
+        toolbar_container.setMinimumSize(event_toolbar.sizeHint())
+        toolbar_container.adjustSize()
 
         self.load_cultivation_units()
         self.load_events()

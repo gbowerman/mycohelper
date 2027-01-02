@@ -38,6 +38,7 @@ from backup import (
 )
 
 from settings import load_settings, save_settings
+from ui.icons import set_action_icon
 from ui.project_dialog import ProjectDialog
 from ui.project_details import ProjectDetailsDialog
 from ui.settings_dialog import SettingsDialog
@@ -152,6 +153,10 @@ class MainWindow(QMainWindow):
         self.delete_button.setEnabled(False)
         self.edit_button = QPushButton("Edit Project")
         self.edit_button.setEnabled(False)
+
+        set_action_icon(self.new_button, "add")
+        set_action_icon(self.edit_button, "edit")
+        set_action_icon(self.delete_button, "delete")
 
         button_layout.addWidget(self.new_button)
         button_layout.addWidget(self.edit_button)
